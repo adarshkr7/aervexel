@@ -14,7 +14,7 @@ body,
 
 body {
   margin: 0;
-  background-color: #070b12;
+  background-color: #0f1724;
   font-family:
     ui-sans-serif,
     system-ui,
@@ -27,6 +27,6 @@ body {
 }
 
 ::selection {
-  background-color: rgba(56, 189, 248, 0.3);
-  color: #f8fafc;
+  background-color: rgba(78, 157, 218, 0.35);
+  color: #f4f7fc;
 }

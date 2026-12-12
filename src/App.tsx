@@ -326,13 +326,13 @@ export default function App() {
       const top = (grid.height - 1 - safe.maxY) * sy;
       const bottom = (grid.height - safe.minY) * sy;
 
-      ctx.fillStyle = 'rgba(3, 7, 14, 0.30)';
+      ctx.fillStyle = 'rgba(8, 15, 26, 0.30)';
       ctx.fillRect(0, 0, canvas.width, top);
       ctx.fillRect(0, bottom, canvas.width, canvas.height - bottom);
       ctx.fillRect(0, top, left, bottom - top);
       ctx.fillRect(right, top, canvas.width - right, bottom - top);
 
-      ctx.strokeStyle = 'rgba(34, 211, 238, 0.9)';
+      ctx.strokeStyle = 'rgba(78, 157, 218, 0.9)';
       ctx.lineWidth = 1;
       ctx.setLineDash([4, 3]);
       ctx.strokeRect(left + 0.5, top + 0.5, right - left - 1, bottom - top - 1);
@@ -768,7 +768,7 @@ export default function App() {
   const pinReady = snapFrozen && snapshot?.settled === true && !stats?.touchesBorder;
 
   return (
-    <main className="relative h-screen w-screen overflow-hidden bg-[#070b12] text-slate-200">
+    <main className="relative h-screen w-screen overflow-hidden bg-[#0f1724] text-slate-200">
       <canvas
         ref={canvasRef}
         aria-label="Aervexel simulation viewport"
@@ -793,7 +793,7 @@ export default function App() {
 
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_120%,rgba(56,189,248,0.10),transparent_55%),linear-gradient(to_bottom,rgba(7,11,18,0.55),transparent_18%,transparent_82%,rgba(7,11,18,0.65))]"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_120%,rgba(78,157,218,0.12),transparent_55%),linear-gradient(to_bottom,rgba(15,23,36,0.55),transparent_18%,transparent_82%,rgba(15,23,36,0.65))]"
       />
 
       {visionError ? (
@@ -815,20 +815,14 @@ export default function App() {
         {/* Top instrument bar */}
         <header className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-2xl border border-slate-800/80 bg-slate-950/80 px-3 py-2.5 shadow-[0_20px_60px_-30px_rgba(0,0,0,0.9)] backdrop-blur">
           <div className="flex items-center gap-2.5 pr-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-cyan-400/30 bg-cyan-400/10">
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 24 24"
-                className="h-4 w-4 text-cyan-300"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.7"
-                strokeLinecap="round"
-              >
-                <path d="M3 7c4-2 6 2 9 0s6-2 9 0" opacity="0.4" />
-                <path d="M3 12c4-2 6 2 9 0s6-2 9 0" opacity="0.75" />
-                <path d="M3 17c4-2 6 2 9 0s6-2 9 0" />
-              </svg>
+            <div className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-lg border border-cyan-400/30 bg-cyan-400/10">
+              <img
+                src="/logo.png"
+                alt="Aervexel logo"
+                width={36}
+                height={36}
+                className="h-full w-full object-cover"
+              />
             </div>
             <div className="leading-tight">
               <p className="text-sm font-semibold tracking-tight text-slate-100">
@@ -1391,7 +1385,7 @@ export default function App() {
       </div>
 
       {boot.status === 'probing' ? (
-        <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#070b12]">
+        <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#0f1724]">
           <div className="flex items-center gap-3 rounded-xl border border-slate-800 bg-slate-950/90 px-4 py-3">
             <span className="h-2 w-2 animate-pulse rounded-full bg-cyan-400" />
             <p className="font-mono text-xs text-slate-400">Probing WebGL2 float MRT…</p>
@@ -1400,7 +1394,7 @@ export default function App() {
       ) : null}
 
       {boot.status === 'blocked' ? (
-        <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#070b12]/95 p-6">
+        <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#0f1724]/95 p-6">
           <section className="w-full max-w-lg rounded-2xl border border-rose-500/30 bg-rose-950/20 p-5">
             <h1 className="text-sm font-semibold text-rose-200">
               Boot blocked — Aervexel will not render a silent black canvas.
