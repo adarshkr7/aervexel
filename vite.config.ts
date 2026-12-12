@@ -4,6 +4,14 @@ import react from '@vitejs/plugin-react';
 /**
  * Aervexel build config.
  *
+ * The deployed site has two surfaces:
+ *   /            landing page  (landing/index.html, copied to dist by
+ *                               scripts/build-landing.mjs)
+ *   /dashboard/  the wind tunnel (dashboard/index.html + dashboard/src)
+ *
+ * Only the dashboard goes through Rollup; the landing page is intentionally
+ * static so it can be edited without touching the simulation build.
+ *
  * GLSL is imported with Vite's native `?raw` suffix, e.g.
  *   import lbmStepFrag from './shaders/lbmStep.frag.glsl?raw';
  * `?raw` is built into Vite, so no extra GLSL plugin is required or wanted.
@@ -13,7 +21,45 @@ import react from '@vitejs/plugin-react';
  * WebGL2 only. There is no WebGPU/WGSL backend in this project, by design.
  */
 export default defineConfig({
-  plugins: [react()],
+  plugins: [
+    react(),
+    {
+      // In dev there is no root index.html, so `/` would 404. Serve the landing
+      // page there, matching what the deployed site does.
+      name: 'aervexel-landing-at-root',
+      configureServer(server) {
+        server.middlewares.use((req, _res, next) => {
+          // `@types/node` is not a dependency here, so address the request
+          // through a minimal structural type instead of pulling Node types in.
+          const request = req as unknown as { url?: string };
+          if (request.url === '/' || request.url === '/index.html') {
+            request.url = '/landing/index.html';
+          }
+          next();
+        });
+      },
+      configurePreviewServer(server) {
+        // dist/ has no single-page fallback for /dashboard, and `/dashboard`
+        // without the trailing slash would otherwise resolve to the landing
+        // page. Redirect it the same way a static host does.
+        server.middlewares.use((req, res, next) => {
+          const request = req as unknown as { url?: string };
+          if (request.url === '/dashboard') {
+            const response = res as unknown as {
+              statusCode: number;
+              setHeader(name: string, value: string): void;
+              end(): void;
+            };
+            response.statusCode = 308;
+            response.setHeader('Location', '/dashboard/');
+            response.end();
+            return;
+          }
+          next();
+        });
+      },
+    },
+  ],
   server: {
     host: true,
     port: 5173,
@@ -21,5 +67,10 @@ export default defineConfig({
   build: {
     target: 'es2020',
     sourcemap: false,
+    rollupOptions: {
+      input: {
+        dashboard: 'dashboard/index.html',
+      },
+    },
   },
 });

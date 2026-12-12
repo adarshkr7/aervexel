@@ -6,7 +6,7 @@
   "description": "Browser-native 2D Lattice Boltzmann tabletop wind tunnel (WebGL2).",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && node scripts/build-landing.mjs",
     "typecheck": "tsc --noEmit",
     "preview": "vite preview"
   },

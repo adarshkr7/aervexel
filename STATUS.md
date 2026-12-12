@@ -47,7 +47,7 @@ synthetic stand-in. Next up is Day 3 Test 3 (real users).
   while the engine mask stayed fixed (chord 91.1 / frontal 12), proving the PiP
   remains live but mask/video uploads are gated.
 - **Day 3 Test 1 (hardware GPU, headless Edge + Intel Arc 140T, 60 FPS):**
-  canonical cylinder `?scene=cylinder&sub=12&trace=forces` recorded 975
+  canonical cylinder `/dashboard/?scene=cylinder&sub=12&trace=forces` recorded 975
   step-indexed force readbacks over steps 12–140,268 (191.9 s wall). After a
   measured stationarity cutoff at step 40,000 (the UI `Settled` gate at `t* = 5.3`
   is too early for a shedding wake), the FFT gives `St = 0.2122` with a 93 dB

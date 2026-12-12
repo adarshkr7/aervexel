@@ -16,10 +16,15 @@ indices (`c_d`, `c_l`), not 3D aircraft polars.
 
 ```bash
 npm install
-npm run dev        # Vite dev server, usually http://localhost:5173
-npm run build      # strict TypeScript + production build
+npm run dev        # landing at /, dashboard at /dashboard/ (http://localhost:5173)
+npm run build      # strict TypeScript + dashboard bundle + landing copy
 npm run preview    # serve dist/ at http://localhost:4173
 ```
+
+The site has two surfaces: a static landing page at `/` (`landing/`) and the
+application at `/dashboard/` (`dashboard/`). Source artwork is kept in its own
+private repo, [`aervexel-cfd/aervexel-media`](https://github.com/aervexel-cfd/aervexel-media),
+checked out at `media/` and deliberately not tracked by this repository.
 
 Requires a browser with WebGL2, `EXT_color_buffer_float`, and RGBA32F
 renderability. There is no WebGPU backend and no silent canvas fallback: an
@@ -38,7 +43,7 @@ unsupported device gets a readable compatibility screen.
   crop, largest-component contour, PCA chord, blockage, border-touch flag, and
   mask-motion IoU.
 - **AR compositing** — camera pixels are uploaded only inside solid cells, with a
-  cyan rim; the safe-zone rectangle is shown in the DeskCam PiP.
+  brand-blue rim; the safe-zone rectangle is shown in the DeskCam PiP.
 - **Snap-to-Tunnel A/B** — `Space` freezes the contour, the trim eraser removes
   holding sticks/fingers, the convective settling gate waits for `t* ≥ 2` plus a
   full 8-readback rolling window, and `B` pins Baseline A as a dotted gold ghost.
@@ -64,7 +69,9 @@ The **Baseline A / B** card also exposes Snap/Freeze, Pin, Clear A, and the trim
 radius. Pin stays disabled until the contour is settled, closed, and has a full
 rolling window.
 
-## URL switches
+## Dashboard URL switches
+
+Append these to `/dashboard/`, for example `/dashboard/?scene=cylinder`.
 
 | URL | Effect |
 | :--- | :--- |
@@ -121,25 +128,35 @@ rolling window.
 ## Project map
 
 ```text
-src/
-  App.tsx                       UI, source switching, freeze/trim/A-B flow
-  types/simulation.ts           Shared physics, mask, telemetry contracts
-  engine/
-    glContext.ts                WebGL2 capability probe + float textures
-    glProgram.ts                Shader/FBO helpers
-    LbmEngine.ts                D2Q9 solver, settled window, Baseline A ghost
-    ForceReducer.ts             4×4 force reduction + 5 Hz readback
-    presets.ts                  Safe zone, cylinder/plate masks, brush stamp
-    shaders/                    LBM, dye, force reduction, display
-  vision/
-    VideoSource.ts              Synthetic / clip / webcam frame sources
-    MaskPipeline.ts             Segmentation, calibration, conditioning
-    ContourAnalyzer.ts          Components, IoU, PCA chord, mask stats
+landing/
+  index.html                    Static landing page served at /
+dashboard/
+  index.html                    Dashboard entry served at /dashboard/
+  src/
+    App.tsx                     UI, source switching, freeze/trim/A-B flow
+    types/simulation.ts         Shared physics, mask, telemetry contracts
+    engine/
+      glContext.ts              WebGL2 capability probe + float textures
+      glProgram.ts              Shader/FBO helpers
+      LbmEngine.ts              D2Q9 solver, settled window, Baseline A ghost
+      ForceReducer.ts           4×4 force reduction + 5 Hz readback
+      presets.ts                Safe zone, cylinder/plate masks, brush stamp
+      shaders/                  LBM, dye, force reduction, display
+    vision/
+      VideoSource.ts            Synthetic / clip / webcam frame sources
+      MaskPipeline.ts           Segmentation, calibration, conditioning
+      ContourAnalyzer.ts        Components, IoU, PCA chord, mask stats
+media/                          Separate private repo (not tracked here)
+  aervexel-logo-dark*.png       Logo masters, dark ground
+  aervexel-logo-light.*         Logo masters, light ground
+  aervexel-banner-*.webp        "Real-Time Fluid & Aero Simulation" banner
+public/                         Built icons: logo.png, favicon.png, apple-touch-icon.png
 docs/
   BENCHMARKS.md                 Measured sanity checks (not hardware claims)
   ITERATION.md                  Hostile-capture findings and Day 4 fixes
   measurements/                 Raw step-indexed force traces + spectral summaries
 scripts/
+  build-landing.mjs             Copies landing/index.html to dist/index.html
   capture-force-trace.cjs       Headless capture of the debug force trace
   analyze-strouhal.mjs          Dependency-free FFT / autocorrelation analyzer
   blockage-control.mjs          Three-diameter blockage trend summary
@@ -158,3 +175,8 @@ matched-scale and mismatch cases, and camera-denied fallback. The observed
 software-rasterizer FPS is not a target-hardware performance claim. See
 [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) for the measured results and
 [`STATUS.md`](STATUS.md) for the current state.
+
+Deployment is a single Vercel project pinned by `vercel.json` to
+`npm run build` and `dist/`: `/` is the landing page and `/dashboard/` is the
+application. `scripts/build-landing.mjs` copies `landing/index.html` to
+`dist/index.html` after Vite builds the dashboard bundle.

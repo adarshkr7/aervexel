@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0F1724" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta
+      name="description"
+      content="Aervexel — turn paper and cardboard into a live 2D Lattice Boltzmann wind tunnel in the browser."
+    />
+    <title>Aervexel — Real-Time Fluid &amp; Aero Simulation</title>
+    <style>
+      :root {
+        --brand: #0f4c81;
+        --accent: #4e9dda;
+        --bg: #0f1724;
+        --panel: #0b1728;
+        --line: #22374f;
+        --text: #e8eff8;
+        --muted: #8199b7;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        background:
+          radial-gradient(circle at 50% 115%, rgba(78, 157, 218, 0.16), transparent 58%),
+          radial-gradient(circle at 8% 0%, rgba(15, 76, 129, 0.25), transparent 45%),
+          var(--bg);
+        color: var(--text);
+        font-family:
+          ui-sans-serif,
+          system-ui,
+          -apple-system,
+          'Segoe UI',
+          Roboto,
+          sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      main {
+        width: min(760px, 100%);
+        padding: clamp(24px, 5vw, 52px);
+        border: 1px solid var(--line);
+        border-radius: 26px;
+        background: color-mix(in srgb, var(--panel) 88%, transparent);
+        box-shadow: 0 40px 120px -50px rgba(0, 0, 0, 0.95);
+        backdrop-filter: blur(10px);
+      }
+
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 5px 11px;
+        border: 1px solid rgba(78, 157, 218, 0.35);
+        border-radius: 999px;
+        background: rgba(78, 157, 218, 0.1);
+        color: #b3d5f0;
+        font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+        font-size: 10px;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+      }
+
+      .badge::before {
+        content: '';
+        width: 6px;
+        height: 6px;
+        border-radius: 999px;
+        background: var(--accent);
+        box-shadow: 0 0 12px var(--accent);
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        margin-top: 26px;
+      }
+
+      .brand img {
+        width: 54px;
+        height: 54px;
+        border-radius: 13px;
+        border: 1px solid rgba(78, 157, 218, 0.35);
+      }
+
+      .wordmark {
+        font-size: 21px;
+        font-weight: 650;
+        letter-spacing: -0.02em;
+      }
+
+      .wordmark span {
+        color: #85bce7;
+      }
+
+      .tagline {
+        margin: 4px 0 0;
+        font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+        font-size: 9px;
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+
+      h1 {
+        margin: clamp(28px, 5vw, 44px) 0 0;
+        font-size: clamp(32px, 6vw, 58px);
+        line-height: 1.02;
+        letter-spacing: -0.04em;
+        font-weight: 650;
+      }
+
+      h1 em {
+        font-style: normal;
+        color: var(--accent);
+      }
+
+      .lede {
+        max-width: 54ch;
+        margin: 18px 0 0;
+        font-size: clamp(14px, 2vw, 17px);
+        line-height: 1.65;
+        color: #a9bed8;
+      }
+
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: 32px;
+      }
+
+      .button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 12px 20px;
+        border-radius: 12px;
+        border: 1px solid transparent;
+        font-size: 13px;
+        font-weight: 600;
+        text-decoration: none;
+        transition:
+          background-color 140ms ease,
+          border-color 140ms ease,
+          color 140ms ease;
+      }
+
+      .button-primary {
+        background: var(--accent);
+        color: #06131f;
+      }
+
+      .button-primary:hover {
+        background: #6fb2e6;
+      }
+
+      .button-ghost {
+        border-color: var(--line);
+        background: rgba(20, 38, 60, 0.6);
+        color: #cddbec;
+      }
+
+      .button-ghost:hover {
+        border-color: rgba(78, 157, 218, 0.55);
+        color: #e8eff8;
+      }
+
+      .footnote {
+        margin: 30px 0 0;
+        padding-top: 18px;
+        border-top: 1px solid rgba(34, 55, 79, 0.7);
+        font-size: 11px;
+        line-height: 1.6;
+        color: #637e9e;
+      }
+
+      .footnote code {
+        color: #a9bed8;
+        font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .button {
+          transition: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <span class="badge">Preview · landing page in progress</span>
+
+      <div class="brand">
+        <img src="/logo.png" alt="Aervexel logo" width="54" height="54" />
+        <div>
+          <div class="wordmark">Aer<span>vexel</span></div>
+          <p class="tagline">D2Q9 · chunk 4</p>
+        </div>
+      </div>
+
+      <h1>Real-Time Fluid<br />&amp; <em>Aero Simulation</em></h1>
+
+      <p class="lede">
+        Turn paper and cardboard into a live 2D lattice-Boltzmann wind tunnel.
+        The dashboard runs the solver, the vision pipeline, and the telemetry
+        entirely in your browser — WebGL2, no server round-trip.
+      </p>
+
+      <div class="actions">
+        <a class="button button-primary" href="/dashboard/">
+          Open the dashboard
+          <span aria-hidden="true">→</span>
+        </a>
+        <a class="button button-ghost" href="/dashboard/?scene=desk&feed=hostile">
+          Try the desk capture
+        </a>
+      </div>
+
+      <p class="footnote">
+        This is the entry page. The full landing site is still to come; the
+        working application lives at <code>/dashboard</code>.
+      </p>
+    </main>
+  </body>
+</html>

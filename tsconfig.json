@@ -20,5 +20,5 @@
     "noEmit": true,
     "types": ["vite/client"]
   },
-  "include": ["src", "vite.config.ts", "tailwind.config.ts"]
+  "include": ["dashboard/src", "vite.config.ts", "tailwind.config.ts"]
 }

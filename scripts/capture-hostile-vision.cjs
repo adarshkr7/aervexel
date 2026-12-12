@@ -4,7 +4,7 @@
  *
  * Requires the preview server (`npm run preview -- --port 4173`) and
  * `playwright-core` with a local Edge install. The page is loaded with
- * `?scene=desk&feed=hostile&trace=vision`, which installs
+ * `/dashboard/?scene=desk&feed=hostile&trace=vision`, which installs
  * `window.__aervexelVision`.
  *
  * Scenarios:
@@ -46,7 +46,7 @@ if (!(SCENARIO in SCENARIOS)) {
 }
 const CONFIG = SCENARIOS[SCENARIO];
 
-const URL = `${BASE}/?scene=desk&sub=12&feed=${CONFIG.feed}&trace=vision${CONFIG.flags}`;
+const URL = `${BASE}/dashboard/?scene=desk&sub=12&feed=${CONFIG.feed}&trace=vision${CONFIG.flags}`;
 
 const mean = (values) => (values.length ? values.reduce((a, b) => a + b, 0) / values.length : 0);
 const rms = (values) => Math.sqrt(mean(values.map((value) => value * value)));

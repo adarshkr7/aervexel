@@ -6,7 +6,7 @@ below is a software-rasterizer logic check, not a GPU performance claim.
 
 ## Measurement protocol
 
-1. Open `/?scene=cylinder&sub=<N>` so the adaptive governor is pinned.
+1. Open `/dashboard/?scene=cylinder&sub=<N>` so the adaptive governor is pinned.
 2. Wait 10 s for shader warm-up and vortex shedding to establish.
 3. Read the rolling 30-frame mean frame time from the HUD (`FPS` pill) and
    confirm no console errors.
@@ -142,7 +142,7 @@ headless Edge (ANGLE/D3D11), not from the SwiftShader logic checks above.
 
 | Parameter | Value |
 | :--- | :--- |
-| URL | `/?scene=cylinder&sub=12&trace=forces` |
+| URL | `/dashboard/?scene=cylinder&sub=12&trace=forces` |
 | Grid | `384 × 192` |
 | Cylinder | nominal `D = 32`; digitized bounding box `33` cells (see note) |
 | Blockage | nominal `32/192 = 16.67%`; digitized `33/192 = 17.19%` |

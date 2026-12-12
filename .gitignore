@@ -6,3 +6,6 @@ dist-ssr/
 .DS_Store
 Thumbs.db
 *.log
+
+# Source artwork lives in its own repo: aervexel-cfd/aervexel-media
+/media/

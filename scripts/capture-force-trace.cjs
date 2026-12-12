@@ -19,7 +19,7 @@ const TARGET_STEPS = Number(process.argv[2] ?? 140000);
 const OUTPUT =
   process.argv[3] ??
   path.join('docs', 'measurements', 'cylinder-forces-re158.json');
-const URL = `${BASE}/?scene=cylinder&sub=12&trace=forces${
+const URL = `${BASE}/dashboard/?scene=cylinder&sub=12&trace=forces${
   process.env.AERVEXEL_D ? `&d=${Number(process.env.AERVEXEL_D)}` : ''
 }`;
 

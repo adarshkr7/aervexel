@@ -1,14 +1,17 @@
 import type { Config } from 'tailwindcss';
 
 /**
- * Palette sampled from the Aervexel logo (`dark-logo-small-compressed.png`):
+ * Palette sampled from the Aervexel logo (`media/aervexel-logo-dark-small.png`):
  * deep blue #0F4C81 on a #0F1724 ground. `cyan` is remapped to the brand blue
  * so every accent in the UI (and the range inputs via `accent-cyan-400`)
  * inherits it without per-component overrides. `slate` is remapped to a
  * blue-biased neutral so panels and borders sit in the same family as the logo.
  */
 const config: Config = {
-  content: ['./index.html', './src/**/*.{ts,tsx}'],
+  content: [
+    './landing/**/*.{html,ts,tsx}',
+    './dashboard/**/*.{html,ts,tsx}',
+  ],
   theme: {
     extend: {
       colors: {
