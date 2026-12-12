@@ -1,0 +1,54 @@
+{
+  "input": "docs/measurements/cylinder-d24-re120.json",
+  "analysedAt": "2026-12-12T03:52:42.697Z",
+  "model": {
+    "grid": {
+      "width": 384,
+      "height": 192,
+      "label": "384 × 192"
+    },
+    "inletSpeed": 0.08,
+    "nu0": 0.01666666666666668,
+    "reynolds": 119.9999999999999,
+    "diameterCells": 25,
+    "chordLength": 25,
+    "frontalHeight": 25,
+    "blockagePct": 13.020833333333334,
+    "smagorinskyEnabled": true,
+    "substeps": 12
+  },
+  "window": {
+    "samples": 283,
+    "firstStep": 40044,
+    "lastStep": 80652,
+    "spanSteps": 40608,
+    "deltaSteps": 144,
+    "convectiveTimes": 129.94559999999998
+  },
+  "signal": {
+    "meanFy": -0.00016598216531133484,
+    "rmsFy": 0.03240884428784617,
+    "peakToPeak": 0.0962766632437706,
+    "fitAmplitude": 0.04580840125135233,
+    "fitPhaseRad": -0.5628760497697771
+  },
+  "spectral": {
+    "nfft": 4096,
+    "freqPerBin": 0.0000016954210069444444,
+    "peakBin": 369,
+    "peakFrequencyLattice": 0.000625248209410725,
+    "periodSteps": 1599.3648361543742,
+    "cycles": 25.39007928775072,
+    "binResolutionSt": 0.0005298190646701389,
+    "rayleighResolutionSt": 0.007668335296427169,
+    "snrDb": 78.21857655378302
+  },
+  "strouhal": {
+    "measured": 0.19539006544085158,
+    "autocorrelation": 0.19583191974339545,
+    "acfPeriodSamples": 11.08164027464209,
+    "acfPeriodSteps": 1595.7561995484612,
+    "roshkoUnbounded": 0.17449999999999996,
+    "deviationPct": 11.971384206791761
+  }
+}

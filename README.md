@@ -1,0 +1,160 @@
+# Aervexel
+
+**A browser-native 2D Lattice Boltzmann wind tunnel for paper-and-cardboard prototypes.**
+
+Aervexel turns a webcam, a desk clip, or a synthetic demo feed into a live smoke
+tunnel. Put a folded card or cardboard cutout in front of the camera, and the
+real silhouette is re-composited inside a WebGL2 D2Q9 flow field. Snap the
+silhouette, trim the holding stick with a brush, let the wake convect, pin
+**Baseline A**, then modify the physical object and compare **Prototype B** at
+matched scale.
+
+This is a **2D extruded-section** instrument. The numbers are lowercase section
+indices (`c_d`, `c_l`), not 3D aircraft polars.
+
+## Quick start
+
+```bash
+npm install
+npm run dev        # Vite dev server, usually http://localhost:5173
+npm run build      # strict TypeScript + production build
+npm run preview    # serve dist/ at http://localhost:4173
+```
+
+Requires a browser with WebGL2, `EXT_color_buffer_float`, and RGBA32F
+renderability. There is no WebGPU backend and no silent canvas fallback: an
+unsupported device gets a readable compatibility screen.
+
+## What is implemented
+
+- **WebGL2 D2Q9 solver** — 3+1 RGBA32F MRT ping-pong, Zou–He inlet, zero-gradient
+  outlet with a 16-cell sponge, free-slip walls, halfway bounce-back, BGK with
+  wall-safe Smagorinsky, fresh-node equilibrium refill, and an adaptive
+  down-only substep governor.
+- **Smoke and wake views** — manual 4-tap dye advection with a 7-nozzle smoke
+  rake; signed-vorticity and velocity/reverse-flow display modes.
+- **Desk capture** — empty-desk YCbCr diff and zero-calibration silhouette
+  modes, confidence-adaptive temporal EMA + hysteresis, 3×3 close, safe-zone
+  crop, largest-component contour, PCA chord, blockage, border-touch flag, and
+  mask-motion IoU.
+- **AR compositing** — camera pixels are uploaded only inside solid cells, with a
+  cyan rim; the safe-zone rectangle is shown in the DeskCam PiP.
+- **Snap-to-Tunnel A/B** — `Space` freezes the contour, the trim eraser removes
+  holding sticks/fingers, the convective settling gate waits for `t* ≥ 2` plus a
+  full 8-readback rolling window, and `B` pins Baseline A as a dotted gold ghost.
+- **Live comparison** — `%` drag/lift deltas against Baseline A and a
+  matched-scale badge when `|Δblockage| ≤ 3` percentage points.
+
+## Controls
+
+| Input | Action |
+| :--- | :--- |
+| `Space` | Snap & freeze the current silhouette / return to live |
+| `P` | Pause or resume the solver |
+| `B` | Pin the settled frozen contour as Baseline A |
+| `R` | Flush the flow field and dye (keeps the mask and pinned ghost) |
+| `C` | Calibrate the empty desk |
+| `1` / `2` | Smoke + vorticity / Velocity + wake |
+| `G` | Toggle the lattice grid overlay |
+| Drag while frozen | Trim-erase the silhouette (vision scenes) |
+| `Shift` + drag while frozen | Paint solid back |
+| Drag in Draw scene | Paint cardboard; `Shift`/right-drag erases |
+
+The **Baseline A / B** card also exposes Snap/Freeze, Pin, Clear A, and the trim
+radius. Pin stays disabled until the contour is settled, closed, and has a full
+rolling window.
+
+## URL switches
+
+| URL | Effect |
+| :--- | :--- |
+| `?scene=desk` | Synthetic desk feed (default; clearly labelled `DEMO FEED`) |
+| `?scene=webcam` | Request camera permission; fall back to the demo feed on denial |
+| `?scene=cylinder` | D = 32 validation body |
+| `?scene=plate` | Flat plate at +12° |
+| `?scene=draw` | Mouse/touch painting |
+| `?grid=fast` | 256 × 128 instead of 384 × 192 |
+| `?view=velocity` | Start in Velocity + Wake view |
+| `?sub=8` | Pin substeps and disable the governor |
+| `?smag=0` | Disable Smagorinsky for A/B debugging |
+| `?mask=raw` | Raw segmentation (no EMA/hysteresis/morphology/component filter); the safe-zone crop still applies |
+| `?clip=https://…/clip.mp4` | Load a user-supplied desk clip |
+| `?trace=forces` | Install `window.__aervexelTrace` and record raw step-indexed force readbacks for offline FFT analysis |
+| `?trace=vision` | Install `window.__aervexelVision` and record per-tick mask geometry, jitter, and border-leak telemetry |
+| `?d=24` | Debug cylinder diameter override in cells (default nominal `32`, digitized `33`) |
+| `?feed=hostile` | Debug: procedural hostile desk feed (dim light, rapid sweeps, wrist border tap, bare-hand cutout) |
+| `?feed=hostile-static` | Debug: same hostile feed with the subject frozen, to isolate sensor/lighting jitter |
+| `?crop=off` | Debug only: disable the safe-zone crop to capture the open-contour leak; never a product mode |
+
+## Scientific scope and honesty
+
+- The solver is a **2D extruded section**. It is useful for wake dynamics and
+  **relative A/B shape comparisons**, not for claiming 3D aircraft `C_L`/`C_D`.
+- Forces use pressure-offset Ladd momentum exchange and a 5 Hz synchronous
+  `readPixels` reduction. PBO + `fenceSync` is a known future upgrade.
+- Settled means are computed from the last 8 force readbacks (nominally ≈1.5 s at
+  5 Hz). The HUD prints the actual sample count and wall-clock span; slow
+  software-rendered frames therefore show a longer, honest window.
+- Baseline A is only pinnable when the contour is settled, does not touch the
+  safe-zone edge, and has a full rolling window.
+- Matching scale is a warning, not an automatic correction: Prototype B should be
+  aligned over the dotted gold A ghost.
+- **No physical desk clips are bundled in this build.** The default feed is a
+  synthetic Canvas2D stand-in that runs through the real vision pipeline and is
+  labelled `DEMO FEED`. A user clip or the live webcam replaces it without
+  changing the segmentation path.
+- **Day 3 Strouhal check (measured, not estimated):** on `384 × 192` with the
+  nominal `D = 32` cylinder (digitized 33-cell chord, 17.2% blockage), the
+  step-indexed force trace gives `St = 0.2122` at the model's actual
+  `Re = 158.4`. Roshko's unbounded fit at that `Re` is `0.1836` (+15.6%). A
+  three-diameter control reduces the excess to +6.1% at 8.9% blockage; no
+  correction factor is applied. See [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md).
+- **Day 3 hostile-capture check (measured):** normal-mode runs uploaded **0**
+  cells on the domain border; the explicit `?mask=raw&crop=off` failure capture
+  leaked up to **28** border cells on **41%** of moving frames, confirming the
+  safe-zone crop is the leak backstop. A frozen-subject control shows the full
+  pipeline reducing mask jitter by **73–80%** versus `?mask=raw`. On the moving
+  sweep a confidence-adaptive EMA cuts area step delta by **55.5%** at IoU
+  parity; the initial fixed-EMA regression and the fix are in
+  [`docs/ITERATION.md`](docs/ITERATION.md).
+
+## Project map
+
+```text
+src/
+  App.tsx                       UI, source switching, freeze/trim/A-B flow
+  types/simulation.ts           Shared physics, mask, telemetry contracts
+  engine/
+    glContext.ts                WebGL2 capability probe + float textures
+    glProgram.ts                Shader/FBO helpers
+    LbmEngine.ts                D2Q9 solver, settled window, Baseline A ghost
+    ForceReducer.ts             4×4 force reduction + 5 Hz readback
+    presets.ts                  Safe zone, cylinder/plate masks, brush stamp
+    shaders/                    LBM, dye, force reduction, display
+  vision/
+    VideoSource.ts              Synthetic / clip / webcam frame sources
+    MaskPipeline.ts             Segmentation, calibration, conditioning
+    ContourAnalyzer.ts          Components, IoU, PCA chord, mask stats
+docs/
+  BENCHMARKS.md                 Measured sanity checks (not hardware claims)
+  ITERATION.md                  Hostile-capture findings and Day 4 fixes
+  measurements/                 Raw step-indexed force traces + spectral summaries
+scripts/
+  capture-force-trace.cjs       Headless capture of the debug force trace
+  analyze-strouhal.mjs          Dependency-free FFT / autocorrelation analyzer
+  blockage-control.mjs          Three-diameter blockage trend summary
+  capture-hostile-vision.cjs    Headless hostile-feed vision capture (7 scenarios)
+  analyze-hostile-vision.mjs    Jitter, IoU, and border-leak analysis
+STATUS.md                       Current milestone, gaps, and next work
+aervexel-master-implementation-report.md
+                                Master engineering specification
+```
+
+## Build and verification
+
+`npm run build` passes with strict TypeScript. Headless Edge + SwiftShader checks
+cover the solver boot, synthetic and webcam paths, grid swaps, snap/trim/pin,
+matched-scale and mismatch cases, and camera-denied fallback. The observed
+software-rasterizer FPS is not a target-hardware performance claim. See
+[`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) for the measured results and
+[`STATUS.md`](STATUS.md) for the current state.

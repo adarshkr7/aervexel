@@ -1,0 +1,404 @@
+{
+  "generatedAt": "2026-12-12T05:03:25.269Z",
+  "note": "Synthetic hostile feed; no physical camera is available in this environment. All runs share the same scene and differ only in pipeline flags, so the comparison isolates the pipeline. Force values are shown for honesty only: a moving hand is not a steady aerodynamic body.",
+  "runs": [
+    {
+      "file": "docs/measurements/hostile-full.json",
+      "label": "hostile",
+      "feed": "hostile",
+      "raw": false,
+      "crop": true,
+      "grid": {
+        "width": 384,
+        "height": 192,
+        "label": "384 × 192"
+      },
+      "samples": 267,
+      "durationSeconds": 17.565,
+      "tickHz": 15.371596951679768,
+      "area": {
+        "meanPx": 2964.9850187265915,
+        "stdPx": 303.9195139121707,
+        "cvPct": 10.250288348596742,
+        "stepDeltaRmsPx": 74.01132813109979,
+        "stepDeltaMaxPx": 323,
+        "emptyFramePct": 0
+      },
+      "centroid": {
+        "dxRmsCells": 11.726814632702915,
+        "dyRmsCells": 1.3896524265604808,
+        "stepJitterRmsCells": 11.808865961489301,
+        "stepMaxCells": 27.84457762352818
+      },
+      "jitterResidual": {
+        "areaRmsPx": 36.525536668163255,
+        "centroidXRmsCells": 4.876283316150233,
+        "centroidYRmsCells": 0.6569729372486779,
+        "combinedRmsCells": 4.920340681257983
+      },
+      "stability": {
+        "iouDeltaMean": 0.4184986110943724,
+        "iouDeltaP95": 0.6683285849952516,
+        "iouDeltaMax": 0.7932621502209131,
+        "componentMean": 1.2771535580524345,
+        "componentMax": 2,
+        "multiComponentPct": 27.715355805243444,
+        "touchesBorderPct": 22.471910112359552
+      },
+      "safety": {
+        "outsideSafeMeanPx": 68.41947565543072,
+        "outsideSafeMaxPx": 311,
+        "outsideSafeFramePct": 42.69662921348315,
+        "borderCandidateMeanPx": 0,
+        "borderCandidateMaxPx": 0,
+        "borderCandidateFramePct": 0,
+        "borderLeakMaxPx": 0,
+        "borderLeakFramePct": 0
+      },
+      "forces": {
+        "cdMean": 1.552627455902478,
+        "clRms": 4.014915372452006,
+        "settledPct": 0,
+        "wakeUnsteadinessMean": 0
+      }
+    },
+    {
+      "file": "docs/measurements/hostile-raw.json",
+      "label": "hostile · mask=raw",
+      "feed": "hostile",
+      "raw": true,
+      "crop": true,
+      "grid": {
+        "width": 384,
+        "height": 192,
+        "label": "384 × 192"
+      },
+      "samples": 267,
+      "durationSeconds": 17.57090000000596,
+      "tickHz": 15.394893288190998,
+      "area": {
+        "meanPx": 3188.5917602996255,
+        "stdPx": 546.3096846501936,
+        "cvPct": 17.13325899703316,
+        "stepDeltaRmsPx": 166.17511598591508,
+        "stepDeltaMaxPx": 889,
+        "emptyFramePct": 0
+      },
+      "centroid": {
+        "dxRmsCells": 12.411455653144547,
+        "dyRmsCells": 1.7850233366317458,
+        "stepJitterRmsCells": 12.53916024868865,
+        "stepMaxCells": 51.50280920381871
+      },
+      "jitterResidual": {
+        "areaRmsPx": 97.42293903095747,
+        "centroidXRmsCells": 5.633516418846106,
+        "centroidYRmsCells": 0.9795653403870006,
+        "combinedRmsCells": 5.718046475632754
+      },
+      "stability": {
+        "iouDeltaMean": 0.4180290641634432,
+        "iouDeltaP95": 0.6947998349153941,
+        "iouDeltaMax": 0.7976190476190477,
+        "componentMean": 1.2808988764044944,
+        "componentMax": 3,
+        "multiComponentPct": 27.715355805243444,
+        "touchesBorderPct": 41.57303370786517
+      },
+      "safety": {
+        "outsideSafeMeanPx": 74.04868913857678,
+        "outsideSafeMaxPx": 338,
+        "outsideSafeFramePct": 41.57303370786517,
+        "borderCandidateMeanPx": 5.9812734082397006,
+        "borderCandidateMaxPx": 29,
+        "borderCandidateFramePct": 40.0749063670412,
+        "borderLeakMaxPx": 0,
+        "borderLeakFramePct": 0
+      },
+      "forces": {
+        "cdMean": 2.3727773102769856,
+        "clRms": 3.520522836720746,
+        "settledPct": 0,
+        "wakeUnsteadinessMean": 0
+      }
+    },
+    {
+      "file": "docs/measurements/hostile-uncropped.json",
+      "label": "hostile · crop=off",
+      "feed": "hostile",
+      "raw": false,
+      "crop": false,
+      "grid": {
+        "width": 384,
+        "height": 192,
+        "label": "384 × 192"
+      },
+      "samples": 270,
+      "durationSeconds": 17.756700000017883,
+      "tickHz": 15.633716537656891,
+      "area": {
+        "meanPx": 3007.3259259259257,
+        "stdPx": 368.31458634302226,
+        "cvPct": 12.247245407217438,
+        "stepDeltaRmsPx": 87.90487846526247,
+        "stepDeltaMaxPx": 373,
+        "emptyFramePct": 0
+      },
+      "centroid": {
+        "dxRmsCells": 11.777056412709966,
+        "dyRmsCells": 1.67728409396396,
+        "stepJitterRmsCells": 11.89589591750102,
+        "stepMaxCells": 25.622513129904007
+      },
+      "jitterResidual": {
+        "areaRmsPx": 41.4383027201987,
+        "centroidXRmsCells": 4.863205229636653,
+        "centroidYRmsCells": 0.7688866782697966,
+        "combinedRmsCells": 4.923611665189086
+      },
+      "stability": {
+        "iouDeltaMean": 0.4209197597609098,
+        "iouDeltaP95": 0.6886413440467495,
+        "iouDeltaMax": 0.7991163010888434,
+        "componentMean": 1.2740740740740741,
+        "componentMax": 2,
+        "multiComponentPct": 27.40740740740741,
+        "touchesBorderPct": 22.59259259259259
+      },
+      "safety": {
+        "outsideSafeMeanPx": 68.50740740740741,
+        "outsideSafeMaxPx": 311,
+        "outsideSafeFramePct": 42.592592592592595,
+        "borderCandidateMeanPx": 0,
+        "borderCandidateMaxPx": 0,
+        "borderCandidateFramePct": 0,
+        "borderLeakMaxPx": 0,
+        "borderLeakFramePct": 0
+      },
+      "forces": {
+        "cdMean": 1.8331862856165193,
+        "clRms": 4.040279457224107,
+        "settledPct": 0,
+        "wakeUnsteadinessMean": 0
+      }
+    },
+    {
+      "file": "docs/measurements/hostile-raw-uncropped.json",
+      "label": "hostile · mask=raw · crop=off",
+      "feed": "hostile",
+      "raw": true,
+      "crop": false,
+      "grid": {
+        "width": 384,
+        "height": 192,
+        "label": "384 × 192"
+      },
+      "samples": 273,
+      "durationSeconds": 17.9545,
+      "tickHz": 15.328978002857646,
+      "area": {
+        "meanPx": 3265.5054945054944,
+        "stdPx": 620.3828967778682,
+        "cvPct": 18.99806623573955,
+        "stepDeltaRmsPx": 190.65422389298197,
+        "stepDeltaMaxPx": 1207,
+        "emptyFramePct": 0
+      },
+      "centroid": {
+        "dxRmsCells": 12.652661193233085,
+        "dyRmsCells": 2.238422239356956,
+        "stepJitterRmsCells": 12.849138858008898,
+        "stepMaxCells": 55.83537453451938
+      },
+      "jitterResidual": {
+        "areaRmsPx": 112.36739330458333,
+        "centroidXRmsCells": 5.816577276897523,
+        "centroidYRmsCells": 1.2344391602609572,
+        "combinedRmsCells": 5.946125735174659
+      },
+      "stability": {
+        "iouDeltaMean": 0.42339286638226525,
+        "iouDeltaP95": 0.7145122918318795,
+        "iouDeltaMax": 0.8045440866686728,
+        "componentMean": 1.2673992673992673,
+        "componentMax": 2,
+        "multiComponentPct": 26.73992673992674,
+        "touchesBorderPct": 43.58974358974359
+      },
+      "safety": {
+        "outsideSafeMeanPx": 76.07692307692308,
+        "outsideSafeMaxPx": 336,
+        "outsideSafeFramePct": 42.124542124542124,
+        "borderCandidateMeanPx": 6.0476190476190474,
+        "borderCandidateMaxPx": 28,
+        "borderCandidateFramePct": 40.65934065934066,
+        "borderLeakMaxPx": 28,
+        "borderLeakFramePct": 40.65934065934066
+      },
+      "forces": {
+        "cdMean": 3.0524963014337145,
+        "clRms": 3.8332761637003614,
+        "settledPct": 0,
+        "wakeUnsteadinessMean": 0
+      }
+    },
+    {
+      "file": "docs/measurements/hostile-static-full.json",
+      "label": "hostile-static",
+      "feed": "hostile-static",
+      "raw": false,
+      "crop": true,
+      "grid": {
+        "width": 384,
+        "height": 192,
+        "label": "384 × 192"
+      },
+      "samples": 222,
+      "durationSeconds": 14.571,
+      "tickHz": 15.351319306776585,
+      "area": {
+        "meanPx": 3150.3513513513512,
+        "stdPx": 10.058073399821243,
+        "cvPct": 0.3192683062321543,
+        "stepDeltaRmsPx": 4.527442717093291,
+        "stepDeltaMaxPx": 13,
+        "emptyFramePct": 0
+      },
+      "centroid": {
+        "dxRmsCells": 0.01915673938729868,
+        "dyRmsCells": 0.014250969676729657,
+        "stepJitterRmsCells": 0.02387615548366086,
+        "stepMaxCells": 0.07929433603429197
+      },
+      "jitterResidual": {
+        "areaRmsPx": 3.406173564078019,
+        "centroidXRmsCells": 0.013279655607964373,
+        "centroidYRmsCells": 0.009548147340159352,
+        "combinedRmsCells": 0.01635592769290485
+      },
+      "stability": {
+        "iouDeltaMean": 0.0011451013442559306,
+        "iouDeltaP95": 0.00315357931251971,
+        "iouDeltaMax": 0.004124365482233503,
+        "componentMean": 2,
+        "componentMax": 2,
+        "multiComponentPct": 100,
+        "touchesBorderPct": 100
+      },
+      "safety": {
+        "outsideSafeMeanPx": 299.34234234234236,
+        "outsideSafeMaxPx": 301,
+        "outsideSafeFramePct": 100,
+        "borderCandidateMeanPx": 0,
+        "borderCandidateMaxPx": 0,
+        "borderCandidateFramePct": 0,
+        "borderLeakMaxPx": 0,
+        "borderLeakFramePct": 0
+      },
+      "forces": {
+        "cdMean": 16.405351734373642,
+        "clRms": 9.663293327181387,
+        "settledPct": 59.909909909909906,
+        "wakeUnsteadinessMean": 0.2647783118837113
+      }
+    },
+    {
+      "file": "docs/measurements/hostile-static-raw.json",
+      "label": "hostile-static · mask=raw",
+      "feed": "hostile-static",
+      "raw": true,
+      "crop": true,
+      "grid": {
+        "width": 384,
+        "height": 192,
+        "label": "384 × 192"
+      },
+      "samples": 222,
+      "durationSeconds": 14.58990000000596,
+      "tickHz": 15.432748551263153,
+      "area": {
+        "meanPx": 4184.716216216216,
+        "stdPx": 23.808840967285715,
+        "cvPct": 0.5689475638759911,
+        "stepDeltaRmsPx": 16.740905547551368,
+        "stepDeltaMaxPx": 39,
+        "emptyFramePct": 0
+      },
+      "centroid": {
+        "dxRmsCells": 0.1033419988512239,
+        "dyRmsCells": 0.04357516484724989,
+        "stepJitterRmsCells": 0.11215330453460279,
+        "stepMaxCells": 0.3319068423888443
+      },
+      "jitterResidual": {
+        "areaRmsPx": 13.885514860306044,
+        "centroidXRmsCells": 0.07423133922961853,
+        "centroidYRmsCells": 0.033178993458776555,
+        "combinedRmsCells": 0.08130890068596573
+      },
+      "stability": {
+        "iouDeltaMean": 0.0038191506211431654,
+        "iouDeltaP95": 0.006916289053183878,
+        "iouDeltaMax": 0.009270263845971,
+        "componentMean": 2,
+        "componentMax": 2,
+        "multiComponentPct": 100,
+        "touchesBorderPct": 100
+      },
+      "safety": {
+        "outsideSafeMeanPx": 326.5405405405405,
+        "outsideSafeMaxPx": 329,
+        "outsideSafeFramePct": 100,
+        "borderCandidateMeanPx": 27.207207207207208,
+        "borderCandidateMaxPx": 28,
+        "borderCandidateFramePct": 100,
+        "borderLeakMaxPx": 0,
+        "borderLeakFramePct": 0
+      },
+      "forces": {
+        "cdMean": 22.191763537102112,
+        "clRms": 1.8688944011245838,
+        "settledPct": 40.090090090090094,
+        "wakeUnsteadinessMean": 0.19495890798596835
+      }
+    }
+  ],
+  "comparison": {
+    "fullVsRaw": {
+      "centroidJitterReductionPct": 5.824108414881482,
+      "dxJitterReductionPct": 5.516202446956107,
+      "dyJitterReductionPct": 22.149341241516264,
+      "residualCentroidReductionPct": 13.950670001969467,
+      "residualAreaReductionPct": 62.50827881864992,
+      "areaStepDeltaReductionPct": 55.461846563493324,
+      "iouDeltaReductionPct": -0.11232399160303935,
+      "rawMultiComponentPct": 27.715355805243444,
+      "fullMultiComponentPct": 27.715355805243444
+    },
+    "staticFullVsRaw": {
+      "centroidJitterReductionPct": 78.71114401600684,
+      "dxJitterReductionPct": 81.46277447673754,
+      "dyJitterReductionPct": 67.29566089609627,
+      "residualCentroidReductionPct": 79.88421002508038,
+      "residualAreaReductionPct": 75.46959116499806,
+      "areaStepDeltaReductionPct": 72.95580753243361,
+      "iouDeltaReductionPct": 70.01685825333661,
+      "rawMultiComponentPct": 100,
+      "fullMultiComponentPct": 100
+    },
+    "leakPrevention": {
+      "fullBorderCandidateMaxPx": 0,
+      "rawBorderCandidateMaxPx": 29,
+      "uncroppedBorderCandidateMaxPx": 0,
+      "rawUncroppedBorderCandidateMaxPx": 28,
+      "fullBorderLeakMaxPx": 0,
+      "rawBorderLeakMaxPx": 0,
+      "uncroppedBorderLeakMaxPx": 0,
+      "uncroppedBorderLeakFramePct": 0,
+      "rawUncroppedBorderLeakMaxPx": 28,
+      "rawUncroppedBorderLeakFramePct": 40.65934065934066,
+      "fullOutsideSafeFramePct": 42.69662921348315,
+      "rawOutsideSafeFramePct": 41.57303370786517
+    }
+  }
+}

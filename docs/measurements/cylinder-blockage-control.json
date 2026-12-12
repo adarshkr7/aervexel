@@ -1,0 +1,47 @@
+{
+  "generatedAt": "2026-12-12T03:52:42.939Z",
+  "note": "Runs share one domain but vary diameter, so blockage and Re change together. Excess is measured St divided by Roshko unbounded St at that run's own Re. The linear extrapolation is a consistency check, not a validated correction.",
+  "rows": [
+    {
+      "file": "docs/measurements/cylinder-d33-re158.summary.json",
+      "diameterCells": 33,
+      "blockagePct": 17.1875,
+      "reynolds": 158.39999999999986,
+      "stMeasured": 0.2122115138037535,
+      "stRoshko": 0.18359090909090905,
+      "ratio": 1.1558933656059862,
+      "excessPct": 15.58933656059861,
+      "cycles": 51.56045275022397,
+      "snrDb": 93.2275282046592
+    },
+    {
+      "file": "docs/measurements/cylinder-d24-re120.summary.json",
+      "diameterCells": 25,
+      "blockagePct": 13.020833333333334,
+      "reynolds": 119.9999999999999,
+      "stMeasured": 0.19539006544085158,
+      "stRoshko": 0.17449999999999996,
+      "ratio": 1.1197138420679176,
+      "excessPct": 11.971384206791761,
+      "cycles": 25.39007928775072,
+      "snrDb": 78.21857655378302
+    },
+    {
+      "file": "docs/measurements/cylinder-d16-re81.summary.json",
+      "diameterCells": 17,
+      "blockagePct": 8.854166666666668,
+      "reynolds": 81.59999999999994,
+      "stMeasured": 0.1664917389034298,
+      "stRoshko": 0.15685294117647053,
+      "ratio": 1.0614511762078784,
+      "excessPct": 6.145117620787839,
+      "cycles": 31.477515774984447,
+      "snrDb": 84.62268454295611
+    }
+  ],
+  "linearFitExcessPct": {
+    "slopePerUnitBlockage": 113.33062727772928,
+    "interceptPct": -3.5213126307282643
+  },
+  "zeroBlockageExtrapolatedRatio": 0.9647868736927173
+}
