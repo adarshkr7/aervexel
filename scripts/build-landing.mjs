@@ -1,18 +1,21 @@
 /**
- * Copy the static landing page to dist/index.html.
- *
- * Vite only builds the dashboard entry (dist/dashboard/index.html), because the
- * landing page is intentionally plain HTML. Keeping this as a post-build step
- * means the landing page can be edited without touching the simulation build,
- * and the deployed root URL still resolves to it.
+ * Promote the Vite-built landing page from dist/landing/index.html to
+ * dist/index.html so the deployed root URL resolves directly to it while
+ * keeping /assets/* bundles shared cleanly under dist/assets/.
  */
-import { copyFileSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, renameSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const source = resolve('landing/index.html');
+const builtLanding = resolve('dist/landing/index.html');
 const target = resolve('dist/index.html');
+const builtLandingDir = resolve('dist/landing');
+
+if (!existsSync(builtLanding)) {
+  throw new Error(`Expected Vite landing output at ${builtLanding}`);
+}
 
 mkdirSync(resolve('dist'), { recursive: true });
-copyFileSync(source, target);
+renameSync(builtLanding, target);
+rmSync(builtLandingDir, { recursive: true, force: true });
 
-console.log('landing: landing/index.html -> dist/index.html');
+console.log('landing: dist/landing/index.html -> dist/index.html');

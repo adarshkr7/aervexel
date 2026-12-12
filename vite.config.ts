@@ -5,12 +5,12 @@ import react from '@vitejs/plugin-react';
  * Aervexel build config.
  *
  * The deployed site has two surfaces:
- *   /            landing page  (landing/index.html, copied to dist by
- *                               scripts/build-landing.mjs)
+ *   /            landing page  (landing/index.html + landing/src, moved to
+ *                               dist/index.html by scripts/build-landing.mjs)
  *   /dashboard/  the wind tunnel (dashboard/index.html + dashboard/src)
  *
- * Only the dashboard goes through Rollup; the landing page is intentionally
- * static so it can be edited without touching the simulation build.
+ * Keeping the landing page outside the dashboard entry lets it stay lightweight
+ * and framework-free while still compiling its TypeScript and CSS through Vite.
  *
  * GLSL is imported with Vite's native `?raw` suffix, e.g.
  *   import lbmStepFrag from './shaders/lbmStep.frag.glsl?raw';
@@ -69,6 +69,7 @@ export default defineConfig({
     sourcemap: false,
     rollupOptions: {
       input: {
+        landing: 'landing/index.html',
         dashboard: 'dashboard/index.html',
       },
     },
