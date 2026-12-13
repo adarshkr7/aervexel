@@ -56,6 +56,118 @@ function residualRms(values, window = 5) {
   return rms(residuals);
 }
 
+/**
+ * Display-only silhouette EMA, mirroring `dashboard/src/vision/SilhouetteSmoothing.ts`.
+ * Keep the tau and snap rule in sync with that module.
+ */
+const DISPLAY_TAU_MS = 450;
+const DISPLAY_INTERVAL_MS = 200;
+const SNAP_RELATIVE_AREA_JUMP = 0.5;
+
+/** Resample a trace at the HUD's telemetry cadence (first sample past each tick). */
+function resampleAtCadence(samples, intervalMs) {
+  const out = [];
+  let nextAt = samples[0].atMs;
+  for (const sample of samples) {
+    if (sample.atMs >= nextAt) {
+      out.push(sample);
+      nextAt += intervalMs;
+    }
+  }
+  return out;
+}
+
+function smoothSilhouetteSeries(samples, tauMs) {
+  const area = [];
+  const centroidX = [];
+  const centroidY = [];
+  let previous = null;
+  let lastAt = 0;
+  for (const sample of samples) {
+    const current = {
+      areaPx: sample.areaPx,
+      centroidX: sample.centroidX,
+      centroidY: sample.centroidY,
+    };
+    const dt = lastAt > 0 ? sample.atMs - lastAt : 0;
+    lastAt = sample.atMs;
+
+    let next = current;
+    const relativeJump =
+      previous === null
+        ? 1
+        : Math.abs(current.areaPx - previous.areaPx) / Math.max(previous.areaPx, 1);
+    if (previous !== null && previous.areaPx > 0 && current.areaPx > 0 && relativeJump <= SNAP_RELATIVE_AREA_JUMP) {
+      if (dt > 0) {
+        const alpha = 1 - Math.exp(-dt / tauMs);
+        next = {
+          areaPx: previous.areaPx + alpha * (current.areaPx - previous.areaPx),
+          centroidX: previous.centroidX + alpha * (current.centroidX - previous.centroidX),
+          centroidY: previous.centroidY + alpha * (current.centroidY - previous.centroidY),
+        };
+      } else {
+        next = previous;
+      }
+    }
+
+    previous = next;
+    area.push(next.areaPx);
+    centroidX.push(next.centroidX);
+    centroidY.push(next.centroidY);
+  }
+  return { area, centroidX, centroidY };
+}
+
+function diffSeries(values) {
+  return values.slice(1).map((value, index) => value - values[index]);
+}
+
+function stepRms(values) {
+  return rms(diffSeries(values));
+}
+
+function centroidStepRms(series) {
+  const dx = diffSeries(series.centroidX);
+  const dy = diffSeries(series.centroidY);
+  return rms(dx.map((value, index) => Math.hypot(value, dy[index])));
+}
+
+const reductionPct = (before, after) =>
+  before > 0 ? (100 * (before - after)) / before : 0;
+
+/** What the HUD would show at 5 Hz with and without display smoothing. */
+function displaySmoothingMetrics(stable) {
+  const points = resampleAtCadence(stable, DISPLAY_INTERVAL_MS);
+  if (points.length < 3) return null;
+  const rawArea = points.map((sample) => sample.areaPx);
+  const rawCentroid = {
+    centroidX: points.map((sample) => sample.centroidX),
+    centroidY: points.map((sample) => sample.centroidY),
+  };
+  const smooth = smoothSilhouetteSeries(points, DISPLAY_TAU_MS);
+
+  const areaStepBefore = stepRms(rawArea);
+  const areaStepAfter = stepRms(smooth.area);
+  const centroidStepBefore = centroidStepRms(rawCentroid);
+  const centroidStepAfter = centroidStepRms(smooth);
+  const areaResidualBefore = residualRms(rawArea);
+  const areaResidualAfter = residualRms(smooth.area);
+
+  return {
+    cadenceHz: 1000 / DISPLAY_INTERVAL_MS,
+    samples: points.length,
+    areaStepRmsPxBefore: areaStepBefore,
+    areaStepRmsPxAfter: areaStepAfter,
+    areaStepReductionPct: reductionPct(areaStepBefore, areaStepAfter),
+    centroidStepRmsCellsBefore: centroidStepBefore,
+    centroidStepRmsCellsAfter: centroidStepAfter,
+    centroidStepReductionPct: reductionPct(centroidStepBefore, centroidStepAfter),
+    areaResidualPxBefore: areaResidualBefore,
+    areaResidualPxAfter: areaResidualAfter,
+    areaResidualReductionPct: reductionPct(areaResidualBefore, areaResidualAfter),
+  };
+}
+
 function analyze(file) {
   const trace = JSON.parse(readFileSync(file, 'utf8'));
   const { meta, samples } = trace;
@@ -162,6 +274,7 @@ function analyze(file) {
       settledPct: pct(stable.filter((sample) => sample.settled).length, stable.length),
       wakeUnsteadinessMean: mean(stable.map((sample) => sample.wakeUnsteadiness)),
     },
+    display: displaySmoothingMetrics(stable),
   };
 }
 
@@ -270,6 +383,34 @@ console.log(`  mean IoU delta        ${lowerBetter(c.iouDeltaReductionPct)}`);
 console.log(
   `  multi-component frames ${fmt(c.rawMultiComponentPct, 1)}% raw -> ${fmt(c.fullMultiComponentPct, 1)}% full`,
 );
+
+const display = motionFull?.display;
+if (display) {
+  console.log('\ndisplay-only silhouette smoothing (HUD at 5 Hz, tau 450 ms, moving full pipeline):');
+  console.log(
+    `  area step        ${fmt(display.areaStepRmsPxBefore, 1)} -> ${fmt(display.areaStepRmsPxAfter, 1)} px ` +
+      `(${fmt(display.areaStepReductionPct, 1)}% lower)`,
+  );
+  console.log(
+    `  centroid step    ${fmt(display.centroidStepRmsCellsBefore, 2)} -> ${fmt(display.centroidStepRmsCellsAfter, 2)} cells ` +
+      `(${fmt(display.centroidStepReductionPct, 1)}% lower)`,
+  );
+  console.log(
+    `  area residual    ${fmt(display.areaResidualPxBefore, 1)} -> ${fmt(display.areaResidualPxAfter, 1)} px ` +
+      `(${fmt(display.areaResidualReductionPct, 1)}% lower)`,
+  );
+  console.log('  this is display smoothing only; the mask, pin gate and settled means are unchanged');
+}
+
+const staticDisplay = staticFull?.display;
+if (staticDisplay) {
+  console.log(
+    `  static area step ${fmt(staticDisplay.areaStepRmsPxBefore, 2)} -> ${fmt(staticDisplay.areaStepRmsPxAfter, 2)} px ` +
+      `(${fmt(staticDisplay.areaStepReductionPct, 1)}% lower), ` +
+      `centroid ${fmt(staticDisplay.centroidStepRmsCellsBefore, 3)} -> ${fmt(staticDisplay.centroidStepRmsCellsAfter, 3)} cells ` +
+      `(${fmt(staticDisplay.centroidStepReductionPct, 1)}% lower)`,
+  );
+}
 
 console.log('\nfull vs raw, static subject (sensor/lighting jitter only):');
 console.log(`  centroid step jitter  ${lowerBetter(s.centroidJitterReductionPct)} with full pipeline`);

@@ -116,17 +116,57 @@ reintroduces component switching; it is not in the current build.
 
 ---
 
+## Iteration 2 — Day 4 HUD display smoothing
+
+**Trigger.** The vision EMA cut moving area step RMS to 74 px, but the number
+still moved with the hand. The HUD did not show `areaPx`/centroid at all, so the
+jitter was implicit in the silhouette readout rather than legible. The fix is a
+short moving average on the *displayed* value only.
+
+**Change.** `dashboard/src/vision/SilhouetteSmoothing.ts` applies a 450 ms
+wall-clock EMA to the HUD's `areaPx` and centroid. It snaps to the raw value on
+the first sample, when the subject disappears, and on a one-tick area jump above
+50% (snap/freeze, scene switch, re-acquisition). It also rejects a non-positive
+`dt`, so a duplicate render cannot advance the value twice.
+
+The physics path is untouched: the uploaded mask, IoU motion gate, pin/settle
+gates, Baseline A metrics and force means all use the unsmoothed `MaskStats`.
+The two HUD rows are labelled `area · display` / `centroid · display` with an
+inline note that the mask and settled means stay raw.
+
+**Measurement.** The same captured full-pipeline traces were replayed at the
+HUD's 5 Hz telemetry cadence and run through the identical formula
+(`scripts/analyze-hostile-vision.mjs`). This is an offline replay of the trace,
+not a screen recording.
+
+| Displayed series (5 Hz) | Unsmoothed | Smoothed | Change |
+| :--- | ---: | ---: | ---: |
+| Moving area step RMS | 194.3 px | **102.2 px** | **−47.4%** |
+| Moving centroid step RMS | 33.31 cells | **12.86 cells** | **−61.4%** |
+| Moving area residual (RMS) | 120.6 px | **56.1 px** | **−53.5%** |
+| Static area step RMS | 5.93 px | **3.18 px** | **−46.4%** |
+| Static centroid step RMS | 0.033 cells | **0.011 cells** | **−65.3%** |
+
+The 5 Hz centroid step is larger than the 15.4 Hz vision-tick number (33.31 vs
+11.81 cells) because each displayed sample spans more hand motion. The
+comparison above is unsmoothed versus smoothed at the same cadence. A headless
+Edge smoke run at 1280 × 720 rendered both display rows with zero console
+errors (6 s hostile feed, not a new performance capture).
+
+**What did not change.** The raw-versus-full comparison, leak invariant and IoU
+parity are identical: moving area step `166.18 → 74.01 px` (−55.5%), static
+centroid step `−78.7%`, uploaded border cells `0` in every crop-on run. The
+display EMA is presentation only and has no effect on those measurements.
+
+---
+
 ## Proposed fixes still open (Day 4)
 
-1. **HUD smoothing of `areaPx`/centroid.** Even at 74 px RMS, the displayed area
-   still moves with the hand. A short moving average on the *displayed* value
-   (not the physics mask) would reduce visual flicker. Label it as display
-   smoothing, not a physics change.
-2. **Component-continuity carry-over (fallback).** If real footage shows the
+1. **Component-continuity carry-over (fallback).** If real footage shows the
    forearm still dropping under heavier grain, keep a secondary component that
    overlaps the dilated previous kept mask. Not implemented; would need its own
    before/after capture.
-3. **Re-run on real footage.** The synthetic feed cannot prove sensor-specific
+2. **Re-run on real footage.** The synthetic feed cannot prove sensor-specific
    behaviour. This stays the top external blocker.
 
 Acceptance for any further vision change:

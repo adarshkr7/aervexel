@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-12T05:03:25.269Z",
+  "generatedAt": "2026-12-13T03:13:24.041Z",
   "note": "Synthetic hostile feed; no physical camera is available in this environment. All runs share the same scene and differ only in pipeline flags, so the comparison isolates the pipeline. Force values are shown for honesty only: a moving hand is not a steady aerodynamic body.",
   "runs": [
     {
@@ -60,6 +60,19 @@
         "clRms": 4.014915372452006,
         "settledPct": 0,
         "wakeUnsteadinessMean": 0
+      },
+      "display": {
+        "cadenceHz": 5,
+        "samples": 88,
+        "areaStepRmsPxBefore": 194.33958310961353,
+        "areaStepRmsPxAfter": 102.24382619322814,
+        "areaStepReductionPct": 47.38908844136016,
+        "centroidStepRmsCellsBefore": 33.31395694179966,
+        "centroidStepRmsCellsAfter": 12.863355330760937,
+        "centroidStepReductionPct": 61.387488873706744,
+        "areaResidualPxBefore": 120.62030153691855,
+        "areaResidualPxAfter": 56.089694235938246,
+        "areaResidualReductionPct": 53.49896035637854
       }
     },
     {
@@ -120,6 +133,19 @@
         "clRms": 3.520522836720746,
         "settledPct": 0,
         "wakeUnsteadinessMean": 0
+      },
+      "display": {
+        "cadenceHz": 5,
+        "samples": 88,
+        "areaStepRmsPxBefore": 334.8719089477331,
+        "areaStepRmsPxAfter": 224.161496019812,
+        "areaStepReductionPct": 33.06052552326831,
+        "centroidStepRmsCellsBefore": 32.95038488956777,
+        "centroidStepRmsCellsAfter": 13.673994950889485,
+        "centroidStepReductionPct": 58.501258796467866,
+        "areaResidualPxBefore": 210.03207464802225,
+        "areaResidualPxAfter": 130.92301532394904,
+        "areaResidualReductionPct": 37.66522777849356
       }
     },
     {
@@ -180,6 +206,19 @@
         "clRms": 4.040279457224107,
         "settledPct": 0,
         "wakeUnsteadinessMean": 0
+      },
+      "display": {
+        "cadenceHz": 5,
+        "samples": 89,
+        "areaStepRmsPxBefore": 228.20248684008683,
+        "areaStepRmsPxAfter": 123.05926162575729,
+        "areaStepReductionPct": 46.07453085645328,
+        "centroidStepRmsCellsBefore": 33.57746645848883,
+        "centroidStepRmsCellsAfter": 13.17713530067933,
+        "centroidStepReductionPct": 60.75601678593002,
+        "areaResidualPxBefore": 142.00140844371933,
+        "areaResidualPxAfter": 68.19711873212768,
+        "areaResidualReductionPct": 51.97433639599649
       }
     },
     {
@@ -240,6 +279,19 @@
         "clRms": 3.8332761637003614,
         "settledPct": 0,
         "wakeUnsteadinessMean": 0
+      },
+      "display": {
+        "cadenceHz": 5,
+        "samples": 90,
+        "areaStepRmsPxBefore": 397.5799262447854,
+        "areaStepRmsPxAfter": 264.2165690053489,
+        "areaStepReductionPct": 33.543785396581164,
+        "centroidStepRmsCellsBefore": 33.05026342031879,
+        "centroidStepRmsCellsAfter": 13.54512366605485,
+        "centroidStepReductionPct": 59.01659392606379,
+        "areaResidualPxBefore": 252.91568960132074,
+        "areaResidualPxAfter": 155.37553686920924,
+        "areaResidualReductionPct": 38.566271980147704
       }
     },
     {
@@ -300,6 +352,19 @@
         "clRms": 9.663293327181387,
         "settledPct": 59.909909909909906,
         "wakeUnsteadinessMean": 0.2647783118837113
+      },
+      "display": {
+        "cadenceHz": 5,
+        "samples": 73,
+        "areaStepRmsPxBefore": 5.927806414592913,
+        "areaStepRmsPxAfter": 3.1792452377783085,
+        "areaStepReductionPct": 46.367256023210736,
+        "centroidStepRmsCellsBefore": 0.032751106791345685,
+        "centroidStepRmsCellsAfter": 0.011361059593870687,
+        "centroidStepReductionPct": 65.31091402116282,
+        "areaResidualPxBefore": 3.744445161197785,
+        "areaResidualPxAfter": 1.4832907405323252,
+        "areaResidualReductionPct": 60.38690175241223
       }
     },
     {
@@ -360,6 +425,19 @@
         "clRms": 1.8688944011245838,
         "settledPct": 40.090090090090094,
         "wakeUnsteadinessMean": 0.19495890798596835
+      },
+      "display": {
+        "cadenceHz": 5,
+        "samples": 73,
+        "areaStepRmsPxBefore": 20.115983142212507,
+        "areaStepRmsPxAfter": 8.34150579870544,
+        "areaStepReductionPct": 58.5329449734865,
+        "centroidStepRmsCellsBefore": 0.13066982100586735,
+        "centroidStepRmsCellsAfter": 0.04629264890115479,
+        "centroidStepReductionPct": 64.57280759642569,
+        "areaResidualPxBefore": 15.113272792243023,
+        "areaResidualPxAfter": 5.003775028492904,
+        "areaResidualReductionPct": 66.89151914824748
       }
     }
   ],

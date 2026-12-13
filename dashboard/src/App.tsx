@@ -11,6 +11,10 @@ import { LbmEngine } from './engine/LbmEngine';
 import { safeZoneFor } from './engine/presets';
 import { MaskPipeline } from './vision/MaskPipeline';
 import {
+  smoothSilhouette,
+  type SmoothedSilhouette,
+} from './vision/SilhouetteSmoothing';
+import {
   createClipSource,
   createSyntheticDeskSource,
   openWebcamSource,
@@ -190,9 +194,12 @@ export default function App() {
   const frozenRef = useRef(false);
   const clipObjectUrlRef = useRef<string | null>(null);
   const clipInputRef = useRef<HTMLInputElement | null>(null);
+  const smoothedSilhouetteRef = useRef<SmoothedSilhouette | null>(null);
+  const lastSilhouetteAtRef = useRef(0);
 
   const [boot, setBoot] = useState<BootState>({ status: 'probing' });
   const [snapshot, setSnapshot] = useState<EngineSnapshot | null>(null);
+  const [displaySilhouette, setDisplaySilhouette] = useState<SmoothedSilhouette | null>(null);
   const [scene, setScene] = useState<SceneId>(URL_OPTIONS.scene);
   const [gridId, setGridId] = useState<GridPresetId>(URL_OPTIONS.grid);
   const [viewMode, setViewMode] = useState<ViewMode>(URL_OPTIONS.view);
@@ -286,6 +293,30 @@ export default function App() {
     // Mount-only: settings changes are pushed through the handlers below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // ------------------------------------------------ display-only silhouette
+  // The mask and every pin/settle gate stay raw. This short wall-clock EMA only
+  // steadies the HUD's area/centroid readout so a moving hand does not flicker.
+  useEffect(() => {
+    smoothedSilhouetteRef.current = null;
+    lastSilhouetteAtRef.current = 0;
+    setDisplaySilhouette(null);
+  }, [scene, gridId]);
+
+  useEffect(() => {
+    if (!snapshot) {
+      smoothedSilhouetteRef.current = null;
+      lastSilhouetteAtRef.current = 0;
+      setDisplaySilhouette(null);
+      return;
+    }
+    const now = performance.now();
+    const dt = lastSilhouetteAtRef.current > 0 ? now - lastSilhouetteAtRef.current : 0;
+    lastSilhouetteAtRef.current = now;
+    const next = smoothSilhouette(smoothedSilhouetteRef.current, snapshot.mask, dt);
+    smoothedSilhouetteRef.current = next;
+    setDisplaySilhouette(next);
+  }, [snapshot]);
 
   // ------------------------------------------------------------- vision loop
   useEffect(() => {
@@ -517,6 +548,9 @@ export default function App() {
     setBaseline(null);
     setBaselineNote(null);
     engineRef.current?.clearBaselineA();
+    smoothedSilhouetteRef.current = null;
+    lastSilhouetteAtRef.current = 0;
+    setDisplaySilhouette(null);
   }, []);
 
   const handleScene = useCallback(
@@ -1203,6 +1237,24 @@ export default function App() {
                     <span>components</span>
                     <span className="text-slate-300">{stats ? stats.componentCount : '—'}</span>
                   </div>
+                  <div className="flex justify-between">
+                    <span>area · display</span>
+                    <span className="text-slate-300">
+                      {displaySilhouette ? Math.round(displaySilhouette.areaPx) : '—'} px
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>centroid · display</span>
+                    <span className="text-slate-300">
+                      {displaySilhouette
+                        ? `${displaySilhouette.centroidX.toFixed(1)}, ${displaySilhouette.centroidY.toFixed(1)}`
+                        : '—'}
+                    </span>
+                  </div>
+                  <p className="pt-1 font-mono text-[9px] leading-4 text-slate-600">
+                    area/centroid are display-smoothed · the mask, pin and settled means
+                    use the unsmoothed contour
+                  </p>
                 </>
               ) : null}
               <div className="flex justify-between">

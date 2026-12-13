@@ -11,9 +11,11 @@ capture leaked up to **28** border cells on **41%** of moving frames. A
 frozen-subject control shows the full pipeline cutting mask jitter by **73–80%**
 versus `?mask=raw`. The first build's fixed-alpha EMA lost to raw on moving area
 stability (+129%); a confidence-adaptive EMA replaced it and now cuts moving area
-step delta by **55.5%** with IoU parity (largest area jump 1,450 → 323 px). No
-physical webcam or footage is available, so the hostile feed is a labelled
-synthetic stand-in. Next up is Day 3 Test 3 (real users).
+step delta by **55.5%** with IoU parity (largest area jump 1,450 → 323 px). Day 4
+HUD display smoothing has also shipped: a 450 ms EMA on the *displayed*
+area/centroid (never the mask) cuts moving display step by **47.4%** area and
+**61.4%** centroid. No physical webcam or footage is available, so the hostile
+feed is a labelled synthetic stand-in. Next up is Day 3 Test 3 (real users).
 
 ## Status by area
 
@@ -33,6 +35,7 @@ synthetic stand-in. Next up is Day 3 Test 3 (real users).
 | Bundled physical desk clips | **Blocked** | No real footage is available in this environment; synthetic feed is labelled `DEMO FEED` |
 | Day 3 Test 1 — cylinder Strouhal | **Done** | `St = 0.2122` at `Re = 158.4`; +15.6% vs Roshko unbounded; blockage control run |
 | Day 3 Test 2 — hostile capture | **Done** | Synthetic hostile feed; 0 border cells in normal modes, 28 leaked with `raw+crop=off`; static jitter −73–80%, moving area step −55.5% after confidence-adaptive EMA |
+| Day 4 HUD display smoothing | **Done** | 450 ms EMA on displayed area/centroid only; moving display step −47.4% area / −61.4% centroid; mask, pin gate, and settled means stay raw |
 | Day 3 Test 3 — real users | **Not started** | Baseline → modify → compare challenge, confusion log, capture |
 | Cross-browser / mobile QA | **Not started** | Day 4 work |
 
@@ -66,6 +69,14 @@ synthetic stand-in. Next up is Day 3 Test 3 (real users).
   (−55.5%), area residual −62.5%, centroid step −5.8%, IoU parity, largest area
   jump 323 vs 880 px. The first build's +129% moving regression and the fix are
   both in `docs/ITERATION.md`. Zero console errors.
+- **Day 4 HUD display smoothing (offline replay of the same traces):** at the
+  5 Hz telemetry cadence, a 450 ms display-only EMA cuts moving area step
+  `194.3 → 102.2 px` (−47.4%), centroid step `33.31 → 12.86 cells` (−61.4%),
+  and area residual `120.6 → 56.1 px` (−53.5%). Static display step drops
+  `46.4%` (area) and `65.3%` (centroid). This is display presentation, not a
+  physics change: mask, IoU gate, pin gate, and settled means are untouched.
+  A headless Edge smoke run of the hostile feed at 1280 × 720 rendered both
+  display rows with zero console errors. See `docs/ITERATION.md`.
 - A/B check (Plate 12°, `grid=fast`, headless software rasterizer):
   settled at `t* = 5.23` with an 8/8 window; Baseline A `c_d = 1.93`,
   `c_l = +1.00`, blockage `8.6%`; trimming B produced `+20% drag`,
@@ -80,11 +91,11 @@ synthetic stand-in. Next up is Day 3 Test 3 (real users).
    workspace. The synthetic feed is honest and clearly badged; `Load clip…` and
    the webcam path are real. Day 3 Test 2 therefore uses a labelled synthetic
    hostile feed, not photographic footage.
-2. **Moving-scene display jitter.** The confidence-adaptive EMA fixed the
-   1,450 px forearm drop and cut moving area step RMS to 74 px, but a fast hand
-   still moves the instantaneous area value. Display smoothing of `areaPx` and
-   centroid is scoped in `docs/ITERATION.md`; it is a HUD fix, not a physics
-   change.
+2. **Moving-scene display jitter (largely addressed).** The confidence-adaptive
+   EMA cut moving area step RMS to 74 px, and the Day 4 display-only EMA cuts the
+   shown area/centroid step by 47.4% / 61.4% on the captured trace. A fast hand
+   still changes the number; the readout is labelled display-smoothed and is not
+   used by the physics or the pin gate.
 3. **Synchronous 5 Hz force readback.** PBO + `fenceSync` remains a future
    optimization; Chrome logs a one-time `ReadPixels` performance hint.
 4. **Slow software rendering changes the window span.** Settled means retain 8
@@ -110,9 +121,9 @@ synthetic stand-in. Next up is Day 3 Test 3 (real users).
 
 1. **Day 3 Test 3 — real users:** run the baseline → modify → compare challenge,
    log confusion points, and capture genuine usage.
-2. **Day 4 vision polish:** HUD smoothing of area/centroid, and an optional
-   component-continuity fallback if real footage reintroduces arm dropping. The
-   confidence-adaptive EMA fix is already measured in `docs/ITERATION.md`.
+2. **Day 4 vision polish:** the HUD display smoothing is shipped and measured;
+   keep the component-continuity fallback in reserve if real footage reintroduces
+   arm dropping.
 3. **Day 3 Hr 7–9:** ship the top bug-driven UX fixes and tag `v1.0`.
 4. **Day 4:** cross-browser/mobile QA, final HUD restraint, screenshots, and the
    demo video script.

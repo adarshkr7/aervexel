@@ -49,6 +49,8 @@ unsupported device gets a readable compatibility screen.
   full 8-readback rolling window, and `B` pins Baseline A as a dotted gold ghost.
 - **Live comparison** — `%` drag/lift deltas against Baseline A and a
   matched-scale badge when `|Δblockage| ≤ 3` percentage points.
+- **Display-only silhouette smoothing** — a 450 ms EMA steadies the HUD's area
+  and centroid readout; the uploaded mask, pin gate, and settled means stay raw.
 
 ## Controls
 
@@ -124,6 +126,11 @@ Append these to `/dashboard/`, for example `/dashboard/?scene=cylinder`.
   sweep a confidence-adaptive EMA cuts area step delta by **55.5%** at IoU
   parity; the initial fixed-EMA regression and the fix are in
   [`docs/ITERATION.md`](docs/ITERATION.md).
+- **Day 4 display smoothing (replayed, not filmed):** the captured hostile traces
+  replayed at the HUD's 5 Hz cadence give a display-only EMA reduction of 47.4%
+  in area step, 61.4% in centroid step, and 53.5% in area residual while the
+  mask, IoU gate, pin gate, and settled means remain unchanged. See
+  [`docs/ITERATION.md`](docs/ITERATION.md).
 
 ## Project map
 
@@ -146,6 +153,7 @@ dashboard/
       VideoSource.ts            Synthetic / clip / webcam frame sources
       MaskPipeline.ts           Segmentation, calibration, conditioning
       ContourAnalyzer.ts        Components, IoU, PCA chord, mask stats
+      SilhouetteSmoothing.ts    Display-only HUD area/centroid EMA
 media/                          Separate private repo (not tracked here)
   aervexel-logo-dark*.png       Logo masters, dark ground
   aervexel-logo-light.*         Logo masters, light ground
