@@ -160,27 +160,218 @@ function formatDeltaPct(value: number | null): string {
   return '0%';
 }
 
-function Stat({
+type IconName =
+  | 'sliders'
+  | 'x'
+  | 'gauge'
+  | 'location'
+  | 'camera'
+  | 'check'
+  | 'plus'
+  | 'snowflake'
+  | 'pin'
+  | 'refresh'
+  | 'pause'
+  | 'play'
+  | 'grid'
+  | 'eye'
+  | 'target'
+  | 'brush'
+  | 'chevron'
+  | 'alert'
+  | 'layers'
+  | 'wave';
+
+function Icon({ name, className = 'h-4 w-4' }: { readonly name: IconName; readonly className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className={className}
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.6}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {name === 'sliders' ? (
+        <>
+          <path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h10M18 18h2" />
+          <circle cx="16" cy="6" r="2" />
+          <circle cx="10" cy="12" r="2" />
+          <circle cx="16" cy="18" r="2" />
+        </>
+      ) : null}
+      {name === 'x' ? <path d="M6 6l12 12M18 6L6 18" /> : null}
+      {name === 'gauge' ? (
+        <>
+          <path d="M4 15a8 8 0 1 1 16 0" />
+          <path d="M12 15l3.5-3.5" />
+          <circle cx="12" cy="15" r="1.2" />
+        </>
+      ) : null}
+      {name === 'location' ? (
+        <>
+          <path d="M12 21s6-5.2 6-10a6 6 0 1 0-12 0c0 4.8 6 10 6 10z" />
+          <circle cx="12" cy="11" r="2.2" />
+        </>
+      ) : null}
+      {name === 'camera' ? (
+        <>
+          <path d="M4 8h3l1.5-2h7L17 8h3v10H4z" />
+          <circle cx="12" cy="13" r="3" />
+        </>
+      ) : null}
+      {name === 'check' ? <path d="M5 12.5l4 4L19 7" /> : null}
+      {name === 'plus' ? <path d="M12 5v14M5 12h14" /> : null}
+      {name === 'snowflake' ? (
+        <>
+          <path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9" />
+          <path d="M9.5 4.5L12 6l2.5-1.5M9.5 19.5L12 18l2.5 1.5" />
+        </>
+      ) : null}
+      {name === 'pin' ? (
+        <>
+          <path d="M9 3h6l-1 5 3 3v2H7v-2l3-3-1-5z" />
+          <path d="M12 13v8" />
+        </>
+      ) : null}
+      {name === 'refresh' ? (
+        <>
+          <path d="M20 11a8 8 0 1 0-2.3 6.3" />
+          <path d="M20 4v7h-7" />
+        </>
+      ) : null}
+      {name === 'pause' ? <path d="M9 5v14M15 5v14" /> : null}
+      {name === 'play' ? <path d="M8 5l11 7-11 7z" /> : null}
+      {name === 'grid' ? (
+        <path d="M4 4h16v16H4zM4 9.3h16M4 14.7h16M9.3 4v16M14.7 4v16" />
+      ) : null}
+      {name === 'eye' ? (
+        <>
+          <path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z" />
+          <circle cx="12" cy="12" r="2.5" />
+        </>
+      ) : null}
+      {name === 'target' ? (
+        <>
+          <circle cx="12" cy="12" r="8" />
+          <circle cx="12" cy="12" r="3.5" />
+          <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
+        </>
+      ) : null}
+      {name === 'brush' ? (
+        <>
+          <path d="M4 20l4-1 10-10-3-3L5 16z" />
+          <path d="M14 6l3 3" />
+        </>
+      ) : null}
+      {name === 'chevron' ? <path d="M6 9l6 6 6-6" /> : null}
+      {name === 'alert' ? (
+        <>
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 8v5M12 16h.01" />
+        </>
+      ) : null}
+      {name === 'layers' ? (
+        <>
+          <path d="M12 3l9 5-9 5-9-5z" />
+          <path d="M3 13l9 5 9-5" />
+        </>
+      ) : null}
+      {name === 'wave' ? <path d="M3 12c2-4 4-4 6 0s4 4 6 0 4-4 6 0" /> : null}
+    </svg>
+  );
+}
+
+function DockTile({
+  icon,
   label,
-  value,
-  unit,
-  tone = 'default',
+  meta,
+  active = false,
+  disabled = false,
+  title,
+  onClick,
+}: {
+  readonly icon: IconName;
+  readonly label: string;
+  readonly meta: string;
+  readonly active?: boolean;
+  readonly disabled?: boolean;
+  readonly title?: string;
+  readonly onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      title={title}
+      className={`flex min-w-0 items-center gap-2 rounded-xl border px-2 py-1.5 text-left transition ${
+        active
+          ? 'border-cyan-400/40 bg-cyan-400/10'
+          : 'border-white/[0.07] bg-white/[0.02] hover:border-white/15 hover:bg-white/[0.05]'
+      } ${disabled ? 'cursor-not-allowed opacity-40' : ''}`}
+    >
+      <span
+        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
+          active ? 'bg-cyan-400/15 text-cyan-200' : 'bg-white/[0.04] text-slate-400'
+        }`}
+      >
+        <Icon name={icon} className="h-3.5 w-3.5" />
+      </span>
+      <span className="min-w-0">
+        <span className="block truncate text-[10px] font-medium text-slate-200">{label}</span>
+        <span className="block truncate font-mono text-[8px] uppercase tracking-[0.12em] text-slate-500">
+          {meta}
+        </span>
+      </span>
+    </button>
+  );
+}
+
+function PresetCard({
+  label,
+  detail,
+  active,
+  onClick,
 }: {
   readonly label: string;
-  readonly value: string;
-  readonly unit?: string;
-  readonly tone?: 'default' | 'warn' | 'muted';
+  readonly detail: string;
+  readonly active: boolean;
+  readonly onClick: () => void;
 }) {
-  const valueClass =
-    tone === 'warn' ? 'text-amber-300' : tone === 'muted' ? 'text-slate-500' : 'text-slate-100';
   return (
-    <div className="flex flex-col gap-0.5">
-      <span className="text-[10px] uppercase tracking-[0.16em] text-slate-500">{label}</span>
-      <span className={`font-mono text-xl leading-none tabular-nums ${valueClass}`}>
-        {value}
-        {unit ? <span className="ml-1 text-[11px] text-slate-500">{unit}</span> : null}
+    <button
+      type="button"
+      onClick={onClick}
+      className={`relative overflow-hidden rounded-xl border p-2.5 text-left transition ${
+        active
+          ? 'border-cyan-400/50 bg-cyan-400/[0.08]'
+          : 'border-white/[0.08] bg-[#0a1424]/70 hover:border-white/20'
+      }`}
+    >
+      <span className="flex items-center justify-between gap-2">
+        <span className={`text-[11px] font-medium ${active ? 'text-slate-100' : 'text-slate-300'}`}>
+          {label}
+        </span>
+        <span
+          className={`flex h-3 w-3 items-center justify-center rounded-full border ${
+            active ? 'border-cyan-300' : 'border-slate-600'
+          }`}
+        >
+          {active ? <span className="h-1.5 w-1.5 rounded-full bg-cyan-300" /> : null}
+        </span>
       </span>
-    </div>
+      <span className="mt-0.5 block font-mono text-[9px] text-slate-500">{detail}</span>
+      <span className="mt-2 block h-0.5 overflow-hidden rounded-full bg-white/[0.06]">
+        <span
+          className={`block h-full rounded-full ${
+            active ? 'w-full bg-gradient-to-r from-cyan-400/70 to-blue-400/70' : 'w-1/3 bg-slate-600/70'
+          }`}
+        />
+      </span>
+    </button>
   );
 }
 
@@ -211,6 +402,8 @@ export default function App() {
   const [baseline, setBaseline] = useState<BaselineA | null>(null);
   const [baselineNote, setBaselineNote] = useState<string | null>(null);
   const [trimBrush, setTrimBrush] = useState(6);
+  const [leftOpen, setLeftOpen] = useState(true);
+  const [rightOpen, setRightOpen] = useState(true);
 
   const [maskMode, setMaskMode] = useState<MaskMode>('empty-desk');
   const [sensitivity, setSensitivity] = useState(60);
@@ -749,24 +942,24 @@ export default function App() {
     : 'DEMO';
 
   const status = paused
-    ? { label: 'Paused', tone: 'text-slate-300 border-slate-600/60 bg-slate-800/50' }
+    ? { label: 'Paused', tone: 'text-slate-400', dot: 'bg-slate-500' }
     : snapFrozen
-      ? {
-          label: snapshot?.settled ? 'Frozen · Settled' : 'Frozen · Settling…',
-          tone: 'text-cyan-200 border-cyan-400/40 bg-cyan-400/10',
-        }
+      ? snapshot?.settled
+        ? { label: 'Frozen · settled', tone: 'text-cyan-200', dot: 'bg-cyan-300' }
+        : { label: 'Frozen · settling…', tone: 'text-cyan-200', dot: 'bg-cyan-300 animate-pulse' }
       : calibrating
-        ? { label: 'Calibrating…', tone: 'text-cyan-300 border-cyan-400/40 bg-cyan-400/10' }
+        ? { label: 'Calibrating…', tone: 'text-cyan-300', dot: 'bg-cyan-400 animate-pulse' }
         : !stats || stats.areaPx === 0
           ? {
               label: visionScene ? 'Show cutout' : 'Draw a shape',
-              tone: 'text-slate-400 border-slate-700 bg-slate-900/60',
+              tone: 'text-slate-400',
+              dot: 'bg-slate-600',
             }
           : settling
-            ? { label: 'Settling…', tone: 'text-amber-300 border-amber-400/40 bg-amber-400/10' }
+            ? { label: 'Settling…', tone: 'text-amber-300', dot: 'bg-amber-400 animate-pulse' }
             : stats.touchesBorder
-              ? { label: 'Open contour', tone: 'text-amber-300 border-amber-400/40 bg-amber-400/10' }
-              : { label: 'Settled', tone: 'text-emerald-300 border-emerald-400/40 bg-emerald-400/10' };
+              ? { label: 'Open contour', tone: 'text-amber-300', dot: 'bg-amber-400' }
+              : { label: 'Settled', tone: 'text-emerald-300', dot: 'bg-emerald-400' };
 
   const cdValue = snapshot && snapshot.settled ? snapshot.settledCd.toFixed(2) : '—';
   const clValue = snapshot && snapshot.settled ? formatSigned(snapshot.settledCl) : '—';
@@ -800,9 +993,19 @@ export default function App() {
   const scaleDeltaPct =
     compareReady && baselineMetrics !== null ? blockage - baselineMetrics.blockagePct : 0;
   const pinReady = snapFrozen && snapshot?.settled === true && !stats?.touchesBorder;
+  const activeScene = SCENES.find((entry) => entry.id === scene) ?? SCENES[2];
+  const viewLabel = viewMode === 'smoke-vorticity' ? 'Smoke + Vorticity' : 'Velocity + Wake';
+  const gridLabel = GRID_PRESETS[gridId].label;
+  const timelineMax = 8;
+  const timelineT = Math.min(timelineMax, snapshot?.convectiveTime ?? 0);
+  const timelinePct = (timelineT / timelineMax) * 100;
+  const gaugeCircumference = 2 * Math.PI * 82;
+  const gaugeFraction = Math.min(1, blockage / PHYSICS.highBlockagePct);
+  const stepsLabel = snapshot ? snapshot.steps.toLocaleString('en-US') : '—';
+
 
   return (
-    <main className="relative h-screen w-screen overflow-hidden bg-[#0f1724] text-slate-200">
+    <main className="relative h-screen w-screen overflow-hidden bg-[#070e19] text-slate-200">
       <canvas
         ref={canvasRef}
         aria-label="Aervexel simulation viewport"
@@ -827,17 +1030,17 @@ export default function App() {
 
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_120%,rgba(78,157,218,0.12),transparent_55%),linear-gradient(to_bottom,rgba(15,23,36,0.55),transparent_18%,transparent_82%,rgba(15,23,36,0.65))]"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_52%_46%,rgba(20,64,104,0.16),transparent_58%),linear-gradient(to_bottom,rgba(5,10,18,0.7),transparent_22%,transparent_72%,rgba(5,10,18,0.6))]"
       />
 
       {visionError ? (
-        <div className="pointer-events-auto absolute left-1/2 top-20 z-20 w-[min(92vw,34rem)] -translate-x-1/2 rounded-xl border border-amber-400/40 bg-amber-950/85 px-3 py-2 text-[11px] leading-5 text-amber-100 shadow-xl backdrop-blur">
+        <div className="pointer-events-auto absolute left-1/2 top-20 z-40 w-[min(92vw,34rem)] -translate-x-1/2 rounded-2xl bg-amber-950/85 px-4 py-2.5 text-[11px] leading-5 text-amber-100 shadow-xl backdrop-blur">
           <div className="flex items-start justify-between gap-3">
             <p>{visionError}</p>
             <button
               type="button"
               onClick={() => setVisionError(null)}
-              className="rounded border border-amber-300/30 px-1.5 py-0.5 text-[10px] text-amber-200 hover:bg-amber-300/10"
+              className="rounded-full px-2 py-0.5 text-[10px] text-amber-200/80 transition hover:bg-amber-300/10 hover:text-amber-100"
             >
               Dismiss
             </button>
@@ -845,161 +1048,238 @@ export default function App() {
         </div>
       ) : null}
 
-      <div className="pointer-events-none relative z-10 flex h-full w-full flex-col justify-between p-3 sm:p-5">
-        {/* Top instrument bar */}
-        <header className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-2xl border border-slate-800/80 bg-slate-950/80 px-3 py-2.5 shadow-[0_20px_60px_-30px_rgba(0,0,0,0.9)] backdrop-blur">
-          <div className="flex items-center gap-2.5 pr-2">
-            <div className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-lg border border-cyan-400/30 bg-cyan-400/10">
-              <img
-                src="/logo.png"
-                alt="Aervexel logo"
-                width={36}
-                height={36}
-                className="h-full w-full object-cover"
-              />
+      {/* Floating measurement tags over the tunnel */}
+      <div className="pointer-events-none absolute inset-0 z-[5] hidden lg:block">
+        <div className="absolute left-[33%] top-[34%] flex items-center gap-2">
+          <span className="h-1.5 w-1.5 rounded-full bg-cyan-300 shadow-[0_0_10px_2px_rgba(34,211,238,0.55)]" />
+          <span className="rounded-md border border-cyan-400/25 bg-[#07121f]/80 px-2 py-0.5 font-mono text-[10px] text-cyan-100 backdrop-blur">
+            c_d {cdValue}
+          </span>
+        </div>
+        <div className="absolute left-[57%] top-[47%] flex items-center gap-2">
+          <span className="h-1.5 w-1.5 rounded-full bg-amber-300 shadow-[0_0_10px_2px_rgba(251,191,36,0.45)]" />
+          <span className="rounded-md border border-amber-300/20 bg-[#07121f]/80 px-2 py-0.5 font-mono text-[10px] text-amber-100 backdrop-blur">
+            c_l {clValue}
+          </span>
+        </div>
+        <div className="absolute left-[58%] top-[29%] flex items-center gap-2">
+          <span className="h-1.5 w-1.5 rounded-full bg-slate-300" />
+          <span className="rounded-md border border-white/10 bg-[#07121f]/80 px-2 py-0.5 font-mono text-[10px] text-slate-200 backdrop-blur">
+            t* {snapshot ? snapshot.convectiveTime.toFixed(2) : '—'}
+          </span>
+        </div>
+      </div>
+
+      {/* ---------------------------------------------------------- left panel */}
+      {leftOpen ? (
+        <section className="hud-panel pointer-events-auto absolute left-4 top-4 z-20 flex max-h-[calc(100vh-7rem)] w-[292px] flex-col overflow-hidden">
+          <div className="panel-head">
+            <p className="panel-title">
+              <Icon name="sliders" className="h-3.5 w-3.5 text-cyan-300" />
+              Tunnel parameters
+            </p>
+            <button
+              type="button"
+              onClick={() => setLeftOpen(false)}
+              className="icon-ghost"
+              title="Collapse parameters"
+              aria-label="Collapse parameters"
+            >
+              <Icon name="x" className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          <div className="panel-scroll flex-1 space-y-3.5 overflow-y-auto p-3.5">
+            <div>
+              <p className="field-label">Scene</p>
+              <div className="relative mt-1.5">
+                <Icon
+                  name="location"
+                  className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500"
+                />
+                <select
+                  value={scene}
+                  onChange={(event) => handleScene(event.target.value as SceneId)}
+                  className="select-box pl-8 pr-7"
+                  aria-label="Scene"
+                >
+                  {SCENES.map((entry) => (
+                    <option key={entry.id} value={entry.id}>
+                      {entry.label}
+                    </option>
+                  ))}
+                </select>
+                <Icon
+                  name="chevron"
+                  className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500"
+                />
+              </div>
+              <p className="mt-1 text-[9px] leading-4 text-slate-600">{activeScene.hint}</p>
             </div>
-            <div className="leading-tight">
-              <p className="text-sm font-semibold tracking-tight text-slate-100">
-                Aer<span className="text-cyan-300">vexel</span>
-              </p>
-              <p className="font-mono text-[9px] uppercase tracking-[0.18em] text-slate-500">
-                D2Q9 · chunk 4
-              </p>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <p className="field-label">Grid</p>
+                <div className="relative mt-1.5">
+                  <select
+                    value={gridId}
+                    onChange={(event) => handleGrid(event.target.value as GridPresetId)}
+                    className="select-box pr-6"
+                    aria-label="Grid resolution"
+                  >
+                    <option value="standard">384 × 192</option>
+                    <option value="fast">256 × 128</option>
+                  </select>
+                  <Icon
+                    name="chevron"
+                    className="pointer-events-none absolute right-1.5 top-1/2 h-3 w-3 -translate-y-1/2 text-slate-500"
+                  />
+                </div>
+              </div>
+              <div>
+                <p className="field-label">View</p>
+                <div className="relative mt-1.5">
+                  <select
+                    value={viewMode}
+                    onChange={(event) => handleView(event.target.value as ViewMode)}
+                    className="select-box pr-6"
+                    aria-label="View mode"
+                  >
+                    <option value="smoke-vorticity">Smoke</option>
+                    <option value="velocity-wake">Velocity</option>
+                  </select>
+                  <Icon
+                    name="chevron"
+                    className="pointer-events-none absolute right-1.5 top-1/2 h-3 w-3 -translate-y-1/2 text-slate-500"
+                  />
+                </div>
+              </div>
             </div>
-          </div>
 
-          <div className="flex items-center gap-1 rounded-xl border border-slate-800 bg-slate-900/60 p-0.5">
-            {SCENES.map((entry) => (
-              <button
-                key={entry.id}
-                type="button"
-                title={entry.hint}
-                onClick={() => handleScene(entry.id)}
-                className={`rounded-lg px-2 py-1 text-[11px] font-medium transition ${
-                  scene === entry.id
-                    ? 'bg-cyan-400/15 text-cyan-200'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                {entry.label}
-              </button>
-            ))}
-          </div>
+            {visionScene ? (
+              <>
+                <div>
+                  <div className="flex items-baseline justify-between">
+                    <p className="field-label">
+                      {maskMode === 'empty-desk' ? 'Sensitivity' : 'Luma threshold'}
+                    </p>
+                    <span className="font-mono text-[10px] text-slate-300">
+                      {maskMode === 'empty-desk' ? sensitivity : lumaThreshold}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={maskMode === 'empty-desk' ? 100 : 255}
+                    value={maskMode === 'empty-desk' ? sensitivity : lumaThreshold}
+                    onChange={(event) => {
+                      const value = Number(event.target.value);
+                      if (maskMode === 'empty-desk') setSensitivity(value);
+                      else setLumaThreshold(value);
+                    }}
+                    className="mt-2 h-1 w-full accent-cyan-400"
+                    aria-label="Mask threshold"
+                  />
+                  <div className="mt-1 flex justify-between font-mono text-[8px] text-slate-600">
+                    <span>0</span>
+                    <span>{maskMode === 'empty-desk' ? 100 : 255}</span>
+                  </div>
+                </div>
 
-          <div className="flex items-center gap-1 rounded-xl border border-slate-800 bg-slate-900/60 p-0.5">
-            <button
-              type="button"
-              onClick={() => handleView('smoke-vorticity')}
-              className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${
-                viewMode === 'smoke-vorticity'
-                  ? 'bg-cyan-400/15 text-cyan-200'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              Smoke + Vorticity
-            </button>
-            <button
-              type="button"
-              onClick={() => handleView('velocity-wake')}
-              className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${
-                viewMode === 'velocity-wake'
-                  ? 'bg-cyan-400/15 text-cyan-200'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              Velocity + Wake
-            </button>
-          </div>
+                <div className="flex items-center justify-between rounded-lg border border-white/[0.07] bg-white/[0.02] px-2.5 py-1.5">
+                  <span className="text-[10px] text-slate-400">Mask</span>
+                  <div className="flex items-center gap-2 text-[10px]">
+                    <button
+                      type="button"
+                      onClick={() => setMaskMode('empty-desk')}
+                      className={`transition ${
+                        maskMode === 'empty-desk'
+                          ? 'text-cyan-200'
+                          : 'text-slate-500 hover:text-slate-200'
+                      }`}
+                    >
+                      Diff
+                    </button>
+                    <span aria-hidden="true" className="h-3 w-px bg-white/10" />
+                    <button
+                      type="button"
+                      onClick={() => setMaskMode('silhouette')}
+                      className={`transition ${
+                        maskMode === 'silhouette'
+                          ? 'text-cyan-200'
+                          : 'text-slate-500 hover:text-slate-200'
+                      }`}
+                    >
+                      Silhouette
+                    </button>
+                  </div>
+                </div>
 
-          <div className="flex items-center gap-1 rounded-xl border border-slate-800 bg-slate-900/60 p-0.5">
-            <button
-              type="button"
-              onClick={() => handleGrid('standard')}
-              className={`rounded-lg px-2.5 py-1 font-mono text-[11px] transition ${
-                gridId === 'standard' ? 'bg-slate-700/60 text-slate-100' : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              384 × 192
-            </button>
-            <button
-              type="button"
-              onClick={() => handleGrid('fast')}
-              className={`rounded-lg px-2.5 py-1 font-mono text-[11px] transition ${
-                gridId === 'fast' ? 'bg-slate-700/60 text-slate-100' : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              256 × 128
-            </button>
-          </div>
+                <div className="flex items-center gap-3 text-[10px]">
+                  <button
+                    type="button"
+                    onClick={() => setInvert((value) => !value)}
+                    className={`transition ${
+                      invert ? 'text-cyan-200' : 'text-slate-500 hover:text-slate-200'
+                    }`}
+                  >
+                    Invert
+                  </button>
+                  <button
+                    type="button"
+                    onClick={runOtsu}
+                    className="text-slate-500 transition hover:text-slate-200"
+                  >
+                    Auto-Otsu
+                  </button>
+                  {URL_OPTIONS.rawMask ? (
+                    <span className="ml-auto font-mono text-[9px] text-amber-300">RAW</span>
+                  ) : null}
+                </div>
+              </>
+            ) : scene === 'draw' ? (
+              <div>
+                <div className="flex items-baseline justify-between">
+                  <p className="field-label">Brush radius</p>
+                  <span className="font-mono text-[10px] text-slate-300">{brush}</span>
+                </div>
+                <input
+                  type="range"
+                  min={2}
+                  max={14}
+                  value={brush}
+                  onChange={(event) => {
+                    const next = Number(event.target.value);
+                    setBrush(next);
+                    engineRef.current?.setBrushRadius(next);
+                  }}
+                  className="mt-2 h-1 w-full accent-cyan-400"
+                  aria-label="Brush radius"
+                />
+              </div>
+            ) : null}
 
-          <button
-            type="button"
-            onClick={toggleGrid}
-            className={`rounded-xl border px-2.5 py-1.5 text-[11px] font-medium transition ${
-              gridVisible
-                ? 'border-cyan-400/40 bg-cyan-400/10 text-cyan-200'
-                : 'border-slate-800 bg-slate-900/60 text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            Grid
-          </button>
-
-          {isDemoFeed ? (
-            <span
-              className="rounded-full border border-amber-400/40 bg-amber-400/10 px-2 py-0.5 font-mono text-[9px] uppercase tracking-[0.16em] text-amber-200"
-              title="No physical desk clips are bundled in this build. This feed is a synthetic stand-in that runs the real vision pipeline."
-            >
-              demo feed
-            </span>
-          ) : null}
-
-          <div className="ml-auto flex items-center gap-2">
-            <span className="hidden items-center gap-1.5 rounded-full border border-slate-800 bg-slate-900/60 px-2.5 py-1 font-mono text-[10px] text-slate-400 sm:inline-flex">
-              <span className={paused ? 'text-slate-500' : 'text-emerald-400'}>
-                {snapshot ? Math.round(snapshot.fps) : '—'}
-              </span>
-              FPS
-              <span className="text-slate-600">·</span>
-              {snapshot ? snapshot.substeps : '—'} sub
-              {visionScene ? (
-                <>
-                  <span className="text-slate-600">·</span>
-                  <span className="text-cyan-300">{sourceBadge}</span>
-                </>
-              ) : null}
-            </span>
-            <button
-              type="button"
-              onClick={togglePause}
-              title="Pause / resume (P)"
-              className={`rounded-xl border px-2.5 py-1.5 text-[11px] font-medium transition ${
-                paused
-                  ? 'border-emerald-400/40 bg-emerald-400/10 text-emerald-200'
-                  : 'border-slate-800 bg-slate-900/60 text-slate-300 hover:border-slate-700'
-              }`}
-            >
-              {paused ? 'Resume' : 'Pause'}
-            </button>
-            <button
-              type="button"
-              onClick={flush}
-              title="Flush flow (R)"
-              className="rounded-xl border border-slate-800 bg-slate-900/60 px-2.5 py-1.5 text-[11px] font-medium text-slate-300 transition hover:border-cyan-400/40 hover:text-cyan-200"
-            >
-              Flush
-            </button>
-          </div>
-        </header>
-
-        {/* Telemetry + corner instruments */}
-        <div className="mt-3 flex flex-1 items-start justify-between gap-3 overflow-hidden">
-          {visionScene ? (
-            <div className="pointer-events-auto mt-auto hidden w-[16.5rem] rounded-xl border border-slate-800/80 bg-slate-950/85 p-2.5 backdrop-blur sm:block">
-              <div className="flex items-center justify-between">
-                <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-slate-500">
-                  DeskCam
+            <div className="grid grid-cols-2 gap-2">
+              <div className="readout">
+                <p className="field-label">Frontal H</p>
+                <p className="mt-1 font-mono text-[13px] text-slate-100">
+                  {stats ? stats.frontalHeight : '—'}
+                  <span className="ml-1 text-[9px] text-slate-500">cells</span>
                 </p>
-                <span className="flex items-center gap-1.5 font-mono text-[9px] text-slate-400">
+              </div>
+              <div className="readout">
+                <p className="field-label">Chord L</p>
+                <p className="mt-1 font-mono text-[13px] text-slate-100">
+                  {stats ? stats.chordLength.toFixed(1) : '—'}
+                  <span className="ml-1 text-[9px] text-slate-500">cells</span>
+                </p>
+              </div>
+            </div>
+
+            <div className="hide-on-short">
+              <div className="flex items-center justify-between">
+                <p className="field-label">Capture preview</p>
+                <span className="flex items-center gap-1.5 font-mono text-[8px] uppercase tracking-[0.12em] text-slate-500">
                   <span
                     className={`h-1.5 w-1.5 rounded-full ${
                       snapFrozen
@@ -1009,283 +1289,350 @@ export default function App() {
                           : 'bg-cyan-400/80'
                     }`}
                   />
-                  {snapFrozen ? 'FROZEN' : sourceBadge}
+                  {snapFrozen ? 'Frozen' : sourceBadge}
                 </span>
               </div>
-
-              <div className="relative mt-1.5 overflow-hidden rounded-lg border border-slate-700/70 bg-slate-900">
-                <canvas
-                  ref={pipRef}
-                  width={240}
-                  height={120}
-                  className="block h-auto w-full"
-                  aria-label="Raw desk camera preview with safe zone overlay"
-                />
-                <span className="pointer-events-none absolute bottom-1 left-1.5 rounded bg-slate-950/70 px-1.5 py-0.5 font-mono text-[8px] uppercase tracking-[0.14em] text-cyan-200/90">
-                  safe zone
-                </span>
-                {snapFrozen ? (
-                  <span className="pointer-events-none absolute bottom-1 right-1.5 rounded bg-cyan-400/20 px-1.5 py-0.5 font-mono text-[8px] uppercase tracking-[0.14em] text-cyan-100">
-                    trim eraser
-                  </span>
-                ) : null}
+              <div className="relative mt-1.5 overflow-hidden rounded-xl border border-white/[0.08] bg-[#050b14]">
+                {visionScene ? (
+                  <>
+                    <canvas
+                      ref={pipRef}
+                      width={240}
+                      height={120}
+                      className="block h-auto w-full opacity-90"
+                      aria-label="Raw desk camera preview with safe zone overlay"
+                    />
+                    <div className="pointer-events-none absolute inset-0">
+                      <span className="absolute left-1/2 top-1/2 h-8 w-8 -translate-x-1/2 -translate-y-1/2 rounded-full border border-cyan-300/25" />
+                      <span className="absolute left-1/2 top-1/2 h-px w-6 -translate-x-1/2 -translate-y-1/2 bg-cyan-300/30" />
+                      <span className="absolute left-1/2 top-1/2 h-6 w-px -translate-x-1/2 -translate-y-1/2 bg-cyan-300/30" />
+                    </div>
+                    <span className="pointer-events-none absolute bottom-1.5 left-2 font-mono text-[8px] uppercase tracking-[0.16em] text-cyan-100/80 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
+                      safe zone
+                    </span>
+                    {snapFrozen ? (
+                      <span className="pointer-events-none absolute bottom-1.5 right-2 font-mono text-[8px] uppercase tracking-[0.16em] text-cyan-200 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
+                        trim eraser
+                      </span>
+                    ) : null}
+                  </>
+                ) : (
+                  <div className="flex aspect-[2/1] items-center justify-center text-slate-700">
+                    <Icon name="wave" className="h-8 w-8" />
+                  </div>
+                )}
               </div>
-
-              <p className="mt-1.5 text-[10px] leading-4 text-slate-400">
-                {sourceInfo?.label ?? 'Desk feed'} · hold the cutout inside the dashed box.
-                {snapFrozen ? ' Frozen: drag the tunnel to trim, then pin A.' : ' Space freezes for trim + A/B.'}
-              </p>
-
-              <div className="mt-2 flex gap-1">
-                <button
-                  type="button"
-                  onClick={calibrate}
-                  className="flex-1 rounded-lg border border-cyan-400/40 bg-cyan-400/10 px-2 py-1 text-[10px] font-medium text-cyan-200 transition hover:bg-cyan-400/20"
-                >
-                  Calibrate Desk
-                </button>
-                {scene === 'desk' ? (
-                  <button
-                    type="button"
-                    onClick={() => clipInputRef.current?.click()}
-                    className="rounded-lg border border-slate-700 bg-slate-900/70 px-2 py-1 text-[10px] text-slate-300 transition hover:border-slate-600"
-                  >
-                    Load clip…
-                  </button>
-                ) : null}
-              </div>
-              <input
-                ref={clipInputRef}
-                type="file"
-                accept="video/*"
-                className="hidden"
-                onChange={handleClipFile}
-              />
-
-              <div className="mt-2 flex rounded-lg border border-slate-800 bg-slate-900/60 p-0.5">
-                <button
-                  type="button"
-                  onClick={() => setMaskMode('empty-desk')}
-                  className={`flex-1 rounded-md px-1.5 py-1 text-[10px] transition ${
-                    maskMode === 'empty-desk'
-                      ? 'bg-slate-700/70 text-slate-100'
-                      : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  Empty-desk diff
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMaskMode('silhouette')}
-                  className={`flex-1 rounded-md px-1.5 py-1 text-[10px] transition ${
-                    maskMode === 'silhouette'
-                      ? 'bg-slate-700/70 text-slate-100'
-                      : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  Silhouette
-                </button>
-              </div>
-
-              <label className="mt-2 flex items-center gap-2 text-[10px] text-slate-400">
-                {maskMode === 'empty-desk' ? 'Sensitivity' : 'Luma threshold'}
-                <input
-                  type="range"
-                  min={0}
-                  max={maskMode === 'empty-desk' ? 100 : 255}
-                  value={maskMode === 'empty-desk' ? sensitivity : lumaThreshold}
-                  onChange={(event) => {
-                    const value = Number(event.target.value);
-                    if (maskMode === 'empty-desk') setSensitivity(value);
-                    else setLumaThreshold(value);
-                  }}
-                  className="h-1 flex-1 accent-cyan-400"
-                />
-                <span className="w-7 text-right font-mono text-slate-300">
-                  {maskMode === 'empty-desk' ? sensitivity : lumaThreshold}
-                </span>
-              </label>
-
-              <div className="mt-1.5 flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setInvert((value) => !value)}
-                  className={`rounded-md border px-2 py-0.5 text-[10px] transition ${
-                    invert
-                      ? 'border-cyan-400/40 bg-cyan-400/10 text-cyan-200'
-                      : 'border-slate-800 bg-slate-900/60 text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  Invert
-                </button>
-                <button
-                  type="button"
-                  onClick={runOtsu}
-                  className="rounded-md border border-slate-800 bg-slate-900/60 px-2 py-0.5 text-[10px] text-slate-400 transition hover:text-slate-200"
-                >
-                  Auto-Otsu
-                </button>
-                {URL_OPTIONS.rawMask ? (
-                  <span className="ml-auto font-mono text-[9px] text-amber-300">RAW</span>
-                ) : null}
-              </div>
-
-              <div className="mt-2 h-1 overflow-hidden rounded-full bg-slate-800">
-                <div
-                  className={`h-full rounded-full transition-[width] duration-150 ${
-                    calibrating ? 'bg-cyan-400' : 'bg-emerald-400/70'
-                  }`}
-                  style={{ width: `${calibrationPct}%` }}
-                />
-              </div>
-              <p className="mt-1 font-mono text-[9px] text-slate-500">
-                {calibrating
-                  ? `Averaging empty desk ${calibrationPct}%`
-                  : calibrationProgress >= 1
-                    ? maskMode === 'empty-desk'
-                      ? 'Background calibrated · C recalibrate'
-                      : 'Silhouette mode · no calibration needed'
-                    : 'Waiting for camera frames…'}
+              <p className="mt-1.5 text-[9px] leading-4 text-slate-500">
+                {visionScene
+                  ? `${sourceInfo?.label ?? 'Desk feed'} · hold the cutout inside the dashed box.`
+                  : 'Solid mask scene · draw or load a body to seed the section.'}
               </p>
             </div>
-          ) : (
-            <div className="pointer-events-auto mt-auto hidden max-w-xs rounded-xl border border-slate-800/80 bg-slate-950/80 p-3 backdrop-blur sm:block">
-              <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-slate-500">
-                {scene === 'draw' ? 'Brush' : 'Scene'}
-              </p>
-              <p className="mt-1 text-xs leading-5 text-slate-400">
-                {scene === 'draw'
-                  ? 'Drag on the tunnel to paint cardboard. Shift-drag or right-drag erases. Hold still to settle.'
-                  : 'Steady body, matched scale. Numbers unlock once the wake has convected t* ≥ 2.'}
-              </p>
-              {scene === 'draw' ? (
-                <label className="mt-3 flex items-center gap-2 text-[11px] text-slate-400">
-                  Radius
-                  <input
-                    type="range"
-                    min={2}
-                    max={14}
-                    value={brush}
-                    onChange={(event) => {
-                      const next = Number(event.target.value);
-                      setBrush(next);
-                      engineRef.current?.setBrushRadius(next);
-                    }}
-                    className="h-1 flex-1 accent-cyan-400"
-                  />
-                  <span className="w-6 text-right font-mono text-slate-300">{brush}</span>
-                </label>
-              ) : (
-                <p className="mt-3 font-mono text-[10px] text-slate-600">
-                  Space snap/freeze · P pause · B pin A · R flush · 1/2 views · G grid
-                </p>
-              )}
-            </div>
-          )}
+          </div>
 
-          <aside className="pointer-events-auto ml-auto max-h-full w-[17rem] overflow-y-auto rounded-2xl border border-slate-800/80 bg-slate-950/85 p-2.5 shadow-[0_20px_60px_-30px_rgba(0,0,0,0.9)] backdrop-blur">
+          <div className="shrink-0 space-y-2 border-t border-white/[0.07] p-3.5">
+            <button
+              type="button"
+              onClick={visionScene ? calibrate : flush}
+              className="flex w-full items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-cyan-500/80 to-blue-500/70 py-2 text-[11px] font-medium text-[#04121c] transition hover:from-cyan-400 hover:to-blue-400"
+            >
+              <Icon name="check" className="h-3.5 w-3.5" />
+              {visionScene ? 'Calibrate desk' : 'Flush flow'}
+            </button>
+
             <div className="flex items-center justify-between">
-              <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-slate-500">
-                Section telemetry
-              </p>
-              <span className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${status.tone}`}>
+              {scene === 'desk' ? (
+                <button
+                  type="button"
+                  onClick={() => clipInputRef.current?.click()}
+                  className="text-[10px] text-slate-400 transition hover:text-slate-100"
+                >
+                  Load clip…
+                </button>
+              ) : (
+                <span className="text-[9px] text-slate-600">
+                  {calibrationProgress >= 1 ? 'Calibrated' : 'Awaiting frames'}
+                </span>
+              )}
+              <span className="font-mono text-[9px] text-slate-600">{calibrationPct}%</span>
+            </div>
+            <div className="h-px overflow-hidden bg-white/10">
+              <div
+                className={`h-full transition-[width] duration-150 ${
+                  calibrating ? 'bg-cyan-400' : 'bg-emerald-400/80'
+                }`}
+                style={{ width: `${calibrationPct}%` }}
+              />
+            </div>
+            <input
+              ref={clipInputRef}
+              type="file"
+              accept="video/*"
+              className="hidden"
+              onChange={handleClipFile}
+            />
+          </div>
+        </section>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setLeftOpen(true)}
+          className="hud-panel pointer-events-auto absolute left-4 top-4 z-20 flex items-center gap-2 px-3 py-2 text-[11px] text-slate-200"
+        >
+          <Icon name="sliders" className="h-3.5 w-3.5 text-cyan-300" />
+          Parameters
+        </button>
+      )}
+
+      {/* ------------------------------------------------- center preset cards */}
+      <div className="pointer-events-none absolute left-1/2 top-4 z-20 w-[430px] -translate-x-1/2 space-y-2">
+        <div className="hud-panel pointer-events-auto flex rounded-2xl p-1">
+          <button
+            type="button"
+            onClick={() => handleView('smoke-vorticity')}
+            className={`flex-1 rounded-xl py-1.5 text-[11px] font-medium transition ${
+              viewMode === 'smoke-vorticity'
+                ? 'bg-white/[0.08] text-cyan-100'
+                : 'text-slate-500 hover:text-slate-200'
+            }`}
+          >
+            Smoke + Vorticity
+          </button>
+          <button
+            type="button"
+            onClick={() => handleView('velocity-wake')}
+            className={`flex-1 rounded-xl py-1.5 text-[11px] font-medium transition ${
+              viewMode === 'velocity-wake'
+                ? 'bg-white/[0.08] text-cyan-100'
+                : 'text-slate-500 hover:text-slate-200'
+            }`}
+          >
+            Velocity + Wake
+          </button>
+        </div>
+
+        <div className="pointer-events-auto grid grid-cols-3 gap-2">
+          <PresetCard
+            label="Fast"
+            detail="256 × 128"
+            active={gridId === 'fast'}
+            onClick={() => handleGrid('fast')}
+          />
+          <PresetCard
+            label="Standard"
+            detail="384 × 192"
+            active={gridId === 'standard'}
+            onClick={() => handleGrid('standard')}
+          />
+          <PresetCard
+            label="Lattice"
+            detail={gridVisible ? 'overlay on' : 'overlay off'}
+            active={gridVisible}
+            onClick={toggleGrid}
+          />
+        </div>
+
+        <div className="hud-panel pointer-events-auto overflow-hidden">
+          <div className="flex items-center justify-between border-b border-white/[0.07] px-3 py-2">
+            <p className="flex items-center gap-2 text-[11px] font-medium text-slate-200">
+              <Icon name="layers" className="h-3.5 w-3.5 text-cyan-300" />
+              Run status
+            </p>
+            <span className="font-mono text-[8px] uppercase tracking-[0.12em] text-slate-500">
+              {snapshot ? Math.round(snapshot.fps) : '—'} fps
+            </span>
+          </div>
+          <div className="p-3">
+            <div className="flex flex-wrap items-center gap-3 text-[9px] text-slate-400">
+              <span className="flex items-center gap-1.5">
+                <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
+                Settling gate t* 2
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="h-1.5 w-1.5 rounded-full bg-cyan-400" />
+                Rolling 8
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="h-1.5 w-1.5 rounded-full bg-slate-500" />
+                {activeScene.label}
+              </span>
+            </div>
+            <div
+              className={`mt-2 flex gap-2 rounded-lg border px-2.5 py-2 text-[10px] leading-4 ${
+                stats?.touchesBorder
+                  ? 'border-amber-400/20 bg-amber-400/[0.06] text-amber-200/90'
+                  : 'border-white/[0.07] bg-white/[0.02] text-slate-400'
+              }`}
+            >
+              <Icon name="alert" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <span>
+                {stats?.touchesBorder
+                  ? 'Open contour: the silhouette touches the safe-zone edge — pressure can leak. Pull the cutout inside the dashed box.'
+                  : settling
+                    ? 'Wake is still convecting. HUD means are honest transient averages, not steady state.'
+                    : 'Settled window is full. Pin Baseline A, then modify the prototype and compare B.'}
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* --------------------------------------------------------- right panel */}
+      {rightOpen ? (
+        <aside className="hud-panel pointer-events-auto absolute right-4 top-4 z-20 flex max-h-[calc(100vh-7rem)] w-[304px] flex-col overflow-hidden">
+          <div className="panel-head">
+            <p className="panel-title">
+              <Icon name="gauge" className="h-3.5 w-3.5 text-cyan-300" />
+              Simulation results
+            </p>
+            <div className="flex items-center gap-2">
+              <span className={`flex items-center gap-1.5 text-[9px] ${status.tone}`}>
+                <span className={`h-1.5 w-1.5 rounded-full ${status.dot}`} />
                 {status.label}
+              </span>
+              <button
+                type="button"
+                onClick={() => setRightOpen(false)}
+                className="icon-ghost"
+                title="Collapse results"
+                aria-label="Collapse results"
+              >
+                <Icon name="x" className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+
+          <div className="panel-scroll flex-1 overflow-y-auto p-3.5">
+            <div className="flex items-center gap-2 rounded-lg border border-white/[0.07] bg-white/[0.02] px-2.5 py-1.5">
+              <Icon name="location" className="h-3.5 w-3.5 text-slate-500" />
+              <span className="text-[11px] text-slate-200">{activeScene.label}</span>
+              <span className="ml-auto font-mono text-[9px] text-slate-500">{gridLabel}</span>
+            </div>
+
+            <p className="field-label mt-3">Conditions</p>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              <span className="chip">{viewLabel}</span>
+              <span className="chip">{visionScene ? sourceBadge : 'SOLID MASK'}</span>
+              {isDemoFeed ? (
+                <span className="chip border-amber-300/20 text-amber-200/90">demo feed</span>
+              ) : null}
+            </div>
+
+            <button
+              type="button"
+              onClick={toggleGrid}
+              className="mt-2.5 flex w-full items-center justify-between rounded-lg border border-white/[0.07] bg-white/[0.02] px-2.5 py-1.5 text-[10px] text-slate-300 transition hover:border-white/15 hover:bg-white/[0.05]"
+            >
+              <span className="flex items-center gap-1.5">
+                <Icon name="plus" className="h-3.5 w-3.5" />
+                {gridVisible ? 'Remove lattice factor' : 'Add lattice factor'}
+              </span>
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  gridVisible ? 'bg-cyan-300' : 'bg-slate-600'
+                }`}
+              />
+            </button>
+
+            <div className="mt-3 flex items-baseline justify-between">
+              <p className="field-label">Section response</p>
+              <span className="font-mono text-[8px] uppercase tracking-[0.12em] text-slate-600">
+                blockage share
               </span>
             </div>
 
-            <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2">
-              <Stat label="2D drag c_d" value={cdValue} tone={settling ? 'muted' : 'default'} />
-              <Stat label="2D lift c_l" value={clValue} tone={settling ? 'muted' : 'default'} />
-              <Stat
-                label="Wake unsteady"
-                value={wakeValue}
-                tone={settling ? 'muted' : 'default'}
-              />
-              <Stat
-                label="Blockage"
-                value={blockage.toFixed(1)}
-                unit="%"
-                tone={blockage > PHYSICS.highBlockagePct ? 'warn' : 'default'}
-              />
-              <Stat label="Model Re" value={reValue} />
-              <Stat
-                label="Convective t*"
-                value={snapshot ? snapshot.convectiveTime.toFixed(2) : '—'}
-              />
+            <div className="relative mx-auto mt-1 h-[clamp(132px,17vh,168px)] w-[clamp(132px,17vh,168px)]">
+              <svg viewBox="0 0 200 200" className="h-full w-full -rotate-90">
+                <circle
+                  cx="100"
+                  cy="100"
+                  r="82"
+                  fill="none"
+                  stroke="rgba(148,163,184,0.13)"
+                  strokeWidth="1.5"
+                />
+                <circle
+                  cx="100"
+                  cy="100"
+                  r="82"
+                  fill="none"
+                  stroke="rgba(34,211,238,0.9)"
+                  strokeWidth="5"
+                  strokeLinecap="round"
+                  strokeDasharray={`${(gaugeCircumference * gaugeFraction).toFixed(1)} ${gaugeCircumference.toFixed(1)}`}
+                />
+                <circle
+                  cx="100"
+                  cy="100"
+                  r="62"
+                  fill="none"
+                  stroke="rgba(148,163,184,0.09)"
+                  strokeWidth="1"
+                  strokeDasharray="2 6"
+                />
+              </svg>
+              <div className="absolute inset-0 flex flex-col items-center justify-center">
+                <span className="font-mono text-[9px] uppercase tracking-[0.16em] text-slate-500">
+                  c_d
+                </span>
+                <span className="mt-0.5 font-mono text-[26px] leading-none text-slate-100">
+                  {cdValue}
+                </span>
+                <span className="mt-1.5 font-mono text-[10px] text-slate-400">c_l {clValue}</span>
+              </div>
             </div>
 
-            <div className="mt-3 space-y-1 border-t border-slate-800/70 pt-2 font-mono text-[10px] text-slate-500">
-              <div className="flex justify-between">
-                <span>frontal H</span>
-                <span className="text-slate-300">{stats ? stats.frontalHeight : '—'} cells</span>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="readout">
+                <p className="field-label">Blockage</p>
+                <p
+                  className={`mt-1 font-mono text-[13px] ${
+                    blockage > PHYSICS.highBlockagePct ? 'text-amber-300' : 'text-slate-100'
+                  }`}
+                >
+                  {blockage.toFixed(1)}
+                  <span className="ml-1 text-[9px] text-slate-500">%</span>
+                </p>
               </div>
+              <div className="readout">
+                <p className="field-label">Model Re</p>
+                <p className="mt-1 font-mono text-[13px] text-slate-100">{reValue}</p>
+              </div>
+            </div>
+
+            <div className="mt-2.5 space-y-1 font-mono text-[9px] text-slate-500">
               <div className="flex justify-between">
-                <span>chord L (PCA)</span>
-                <span className="text-slate-300">
-                  {stats ? stats.chordLength.toFixed(1) : '—'} cells
+                <span>mask Δ</span>
+                <span className={stats && stats.maskIoUDelta > PHYSICS.maskMotionThreshold ? 'text-amber-300' : 'text-slate-300'}>
+                  {iouPct}%
                 </span>
-              </div>
-              {visionScene ? (
-                <>
-                  <div className="flex justify-between">
-                    <span>mask Δ</span>
-                    <span className={stats && stats.maskIoUDelta > PHYSICS.maskMotionThreshold ? 'text-amber-300' : 'text-slate-300'}>
-                      {iouPct}%
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>components</span>
-                    <span className="text-slate-300">{stats ? stats.componentCount : '—'}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>area · display</span>
-                    <span className="text-slate-300">
-                      {displaySilhouette ? Math.round(displaySilhouette.areaPx) : '—'} px
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>centroid · display</span>
-                    <span className="text-slate-300">
-                      {displaySilhouette
-                        ? `${displaySilhouette.centroidX.toFixed(1)}, ${displaySilhouette.centroidY.toFixed(1)}`
-                        : '—'}
-                    </span>
-                  </div>
-                  <p className="pt-1 font-mono text-[9px] leading-4 text-slate-600">
-                    area/centroid are display-smoothed · the mask, pin and settled means
-                    use the unsmoothed contour
-                  </p>
-                </>
-              ) : null}
-              <div className="flex justify-between">
-                <span>F_x (lattice)</span>
-                <span className="text-slate-300">{forceValue}</span>
               </div>
               <div className="flex justify-between">
                 <span>settled window</span>
-                <span
-                  className="text-slate-300"
-                  title={`Target ≈${PHYSICS.rollingWindowSeconds.toFixed(1)} s at the 5 Hz force readback cadence.`}
-                >
-                  {settledWindow}
-                </span>
+                <span className="text-slate-300">{settledWindow}</span>
               </div>
+              <div className="flex justify-between">
+                <span>wake unsteady</span>
+                <span className="text-slate-300">{wakeValue}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>F_x lattice</span>
+                <span className="text-slate-300">{forceValue}</span>
+              </div>
+              {visionScene && displaySilhouette ? (
+                <div className="flex justify-between">
+                  <span>area · display</span>
+                  <span className="text-slate-300">{Math.round(displaySilhouette.areaPx)} px</span>
+                </div>
+              ) : null}
             </div>
 
-            {stats?.touchesBorder ? (
-              <p className="mt-2 rounded-lg border border-amber-400/30 bg-amber-400/10 px-2 py-1.5 text-[10px] leading-4 text-amber-200">
-                Silhouette touches the safe-zone edge — open contour can leak pressure. Pull the cutout
-                inside the dashed box.
-              </p>
-            ) : null}
-
-            <div className="mt-3 rounded-xl border border-slate-800/80 bg-slate-900/40 p-2">
-              <div className="flex items-center justify-between gap-2">
-                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-slate-500">
-                  Baseline A / B
-                </p>
+            <div className="mt-3 border-t border-white/[0.06] pt-2.5">
+              <div className="flex items-center justify-between">
+                <p className="field-label">Baseline A / B</p>
                 {baseline ? (
-                  <span className="rounded-full border border-amber-300/40 bg-amber-300/10 px-1.5 py-0.5 font-mono text-[8px] uppercase tracking-[0.12em] text-amber-200">
+                  <span className="flex items-center gap-1.5 font-mono text-[8px] uppercase tracking-[0.12em] text-amber-300">
+                    <span className="h-1 w-1 rounded-full bg-amber-300" />
                     A pinned
                   </span>
                 ) : null}
@@ -1294,66 +1641,61 @@ export default function App() {
               <button
                 type="button"
                 onClick={toggleSnap}
-                className={`mt-2 w-full rounded-lg border px-2 py-1.5 text-[11px] font-medium transition ${
+                className={`mt-2 w-full rounded-lg py-1.5 text-[10px] font-medium transition ${
                   snapFrozen
-                    ? 'border-cyan-400/50 bg-cyan-400/15 text-cyan-100 hover:bg-cyan-400/20'
-                    : 'border-slate-700 bg-slate-900/70 text-slate-200 hover:border-cyan-400/40'
+                    ? 'bg-cyan-400/15 text-cyan-100 hover:bg-cyan-400/20'
+                    : 'bg-white/[0.06] text-slate-100 hover:bg-white/[0.1]'
                 }`}
               >
                 {snapFrozen
                   ? visionScene
-                    ? 'Return to Live Cam (Space)'
-                    : 'Unfreeze (Space)'
-                  : 'Snap & Freeze (Space)'}
+                    ? 'Return to live cam'
+                    : 'Unfreeze'
+                  : 'Snap & freeze'}
               </button>
 
-              <div className="mt-1 flex gap-1">
+              <div className="mt-1.5 flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={pinBaseline}
                   disabled={!pinReady}
                   title={
                     pinReady
-                      ? 'Pin settled Baseline A and draw the dotted ghost (B)'
+                      ? 'Pin settled Baseline A and draw the dotted ghost'
                       : 'Freeze a settled, closed contour first'
                   }
-                  className={`flex-1 rounded-lg border px-2 py-1 text-[10px] font-medium transition ${
+                  className={`flex-1 rounded-lg py-1 text-[10px] font-medium transition ${
                     pinReady
-                      ? 'border-amber-300/50 bg-amber-300/10 text-amber-100 hover:bg-amber-300/20'
-                      : 'cursor-not-allowed border-slate-800 bg-slate-900/50 text-slate-600'
+                      ? 'bg-amber-300/10 text-amber-200 hover:bg-amber-300/20'
+                      : 'cursor-not-allowed text-slate-600'
                   }`}
                 >
-                  Pin Baseline A (B)
+                  Pin baseline A
                 </button>
                 {baseline ? (
                   <button
                     type="button"
                     onClick={clearBaseline}
-                    className="rounded-lg border border-slate-700 bg-slate-900/70 px-2 py-1 text-[10px] text-slate-300 transition hover:border-rose-400/40 hover:text-rose-200"
+                    className="rounded-lg px-2 py-1 text-[10px] text-slate-400 transition hover:bg-white/[0.05] hover:text-rose-200"
                   >
-                    Clear A
+                    Clear
                   </button>
                 ) : null}
               </div>
 
               {snapFrozen ? (
-                <div className="mt-2 rounded-lg border border-cyan-400/20 bg-cyan-400/5 p-1.5">
-                  <label className="flex items-center gap-2 text-[10px] text-slate-400">
-                    Trim radius
-                    <input
-                      type="range"
-                      min={2}
-                      max={16}
-                      value={trimBrush}
-                      onChange={(event) => setTrimBrush(Number(event.target.value))}
-                      className="h-1 flex-1 accent-cyan-400"
-                    />
-                    <span className="w-5 text-right font-mono text-slate-300">{trimBrush}</span>
-                  </label>
-                  <p className="mt-1 text-[9px] leading-3.5 text-slate-500">
-                    Drag on the tunnel to erase the holding stick/fingers. Shift-drag paints back.
-                  </p>
-                </div>
+                <label className="mt-2 flex items-center gap-2 text-[9px] text-slate-500">
+                  Trim
+                  <input
+                    type="range"
+                    min={2}
+                    max={16}
+                    value={trimBrush}
+                    onChange={(event) => setTrimBrush(Number(event.target.value))}
+                    className="h-1 flex-1 accent-cyan-400"
+                  />
+                  <span className="w-4 text-right font-mono text-slate-300">{trimBrush}</span>
+                </label>
               ) : null}
 
               {baselineNote ? (
@@ -1361,97 +1703,205 @@ export default function App() {
               ) : null}
 
               {baselineMetrics ? (
-                <div className="mt-2 border-t border-slate-800/70 pt-1.5">
+                <div className="mt-2 border-t border-white/[0.06] pt-2">
                   <p className="font-mono text-[9px] leading-4 text-slate-500">
-                    A: c_d {baselineMetrics.cd.toFixed(2)} · c_l{' '}
-                    {formatSigned(baselineMetrics.cl)} · B{' '}
-                    {baselineMetrics.blockagePct.toFixed(1)}%
+                    A: c_d {baselineMetrics.cd.toFixed(2)} · c_l {formatSigned(baselineMetrics.cl)}
                   </p>
                   {compareReady ? (
                     <>
-                      <div className="mt-1 flex gap-1">
+                      <div className="mt-1 flex items-center gap-4 font-mono text-[10px]">
                         <span
-                          className={`flex-1 rounded-md border px-1.5 py-1 text-center font-mono text-[10px] ${
+                          className={
                             dragDeltaPct !== null && dragDeltaPct < -0.5
-                              ? 'border-emerald-400/40 bg-emerald-400/10 text-emerald-200'
+                              ? 'text-emerald-300'
                               : dragDeltaPct !== null && dragDeltaPct > 0.5
-                                ? 'border-amber-400/40 bg-amber-400/10 text-amber-200'
-                                : 'border-slate-700 bg-slate-900/60 text-slate-300'
-                          }`}
+                                ? 'text-amber-300'
+                                : 'text-slate-300'
+                          }
                         >
                           {formatDeltaPct(dragDeltaPct)} drag
                         </span>
                         <span
-                          className={`flex-1 rounded-md border px-1.5 py-1 text-center font-mono text-[10px] ${
+                          className={
                             liftDeltaPct !== null && liftDeltaPct > 0.5
-                              ? 'border-emerald-400/40 bg-emerald-400/10 text-emerald-200'
+                              ? 'text-emerald-300'
                               : liftDeltaPct !== null && liftDeltaPct < -0.5
-                                ? 'border-amber-400/40 bg-amber-400/10 text-amber-200'
-                                : 'border-slate-700 bg-slate-900/60 text-slate-300'
-                          }`}
+                                ? 'text-amber-300'
+                                : 'text-slate-300'
+                          }
                         >
                           {formatDeltaPct(liftDeltaPct)} lift
                         </span>
                       </div>
                       <p
-                        className={`mt-1 rounded-md border px-1.5 py-1 text-[9px] leading-4 ${
-                          matchedScale
-                            ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-200'
-                            : 'border-amber-400/30 bg-amber-400/10 text-amber-200'
+                        className={`mt-1 text-[9px] ${
+                          matchedScale ? 'text-emerald-300' : 'text-amber-300'
                         }`}
                       >
                         {matchedScale
                           ? 'Matched scale'
-                          : `Scale mismatch — move B to match ghost (ΔB ${
+                          : `Scale mismatch (ΔB ${
                               scaleDeltaPct >= 0 ? '+' : '−'
                             }${Math.abs(scaleDeltaPct).toFixed(1)} pts)`}
                       </p>
                     </>
                   ) : (
-                    <p className="mt-1 text-[9px] leading-4 text-slate-500">
-                      {snapFrozen ? 'Settling B…' : 'Unfreeze and hold prototype B to compare.'}
+                    <p className="mt-1 text-[9px] text-slate-500">
+                      {snapFrozen ? 'Settling B…' : 'Hold prototype B to compare.'}
                     </p>
                   )}
                 </div>
               ) : null}
             </div>
-          </aside>
-        </div>
+          </div>
+        </aside>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setRightOpen(true)}
+          className="hud-panel pointer-events-auto absolute right-4 top-4 z-20 flex items-center gap-2 px-3 py-2 text-[11px] text-slate-200"
+        >
+          <Icon name="gauge" className="h-3.5 w-3.5 text-cyan-300" />
+          Results
+        </button>
+      )}
 
-        <footer className="pointer-events-auto mt-2 flex flex-wrap items-end justify-between gap-2 rounded-xl border border-slate-800/60 bg-slate-950/70 px-3 py-2 backdrop-blur">
-          <p className="max-w-2xl text-[10px] leading-4 text-slate-500">
-            2D extruded-section LBM (Re ≈ 150–400). Valid for 2D wake dynamics and relative A/B shape
-            comparisons — not 3D aircraft C_L/C_D. Forces: pressure-offset Ladd, 5 Hz readback.
-            {isDemoFeed ? (
-              <span className="text-amber-300/80">
-                {' '}
-                The demo feed is a synthetic stand-in; load your own clip or use the webcam for real
-                physical capture.
+      {/* ------------------------------------------------------------ bottom dock */}
+      <div className="pointer-events-auto absolute inset-x-0 bottom-0 z-20">
+        <div className="border-t border-white/[0.08] bg-[#050c16]/92 backdrop-blur-xl">
+          <div className="flex flex-col gap-2 px-4 py-2.5">
+            <div className="flex items-center gap-3">
+              <div className="hidden items-center gap-2 pr-2 lg:flex">
+                <img
+                  src="/logo.png"
+                  alt=""
+                  width={28}
+                  height={28}
+                  className="h-7 w-7 rounded-lg object-cover ring-1 ring-white/10"
+                />
+                <div className="leading-tight">
+                  <p className="text-[11px] font-semibold tracking-tight text-slate-100">
+                    Aer<span className="text-cyan-300">vexel</span>
+                  </p>
+                  <p className="font-mono text-[7px] uppercase tracking-[0.18em] text-slate-500">
+                    2D lattice wind tunnel
+                  </p>
+                </div>
+              </div>
+
+              <div className="min-w-0 flex-1">
+                <div className="flex justify-between font-mono text-[8px] uppercase tracking-[0.08em] text-slate-600">
+                  {Array.from({ length: timelineMax + 1 }, (_, index) => (
+                    <span key={index}>{index}</span>
+                  ))}
+                </div>
+                <div className="relative mt-1.5 h-px bg-white/[0.08]">
+                  <div
+                    className="absolute inset-y-0 left-0 bg-gradient-to-r from-cyan-500/50 to-cyan-300"
+                    style={{ width: `${timelinePct}%` }}
+                  />
+                  <span
+                    className="absolute top-1/2 h-1.5 w-px -translate-y-1/2 bg-white/25"
+                    style={{ left: '25%' }}
+                    title="Settling gate t* 2"
+                  />
+                  <span
+                    className="absolute top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#050c16] bg-cyan-300"
+                    style={{ left: `${timelinePct}%` }}
+                  />
+                </div>
+              </div>
+
+              <span className="rounded-md bg-cyan-400/15 px-2 py-1 font-mono text-[10px] tabular-nums text-cyan-200">
+                t* {timelineT.toFixed(2)}
               </span>
-            ) : null}
-          </p>
-          <p className="font-mono text-[9px] uppercase tracking-[0.18em] text-slate-600">
-            WebGL2 · RGBA32F 3+1 MRT · τ₀ {PHYSICS.baseTau0.toFixed(3)}
-          </p>
-        </footer>
+              <span className="hidden font-mono text-[10px] tabular-nums text-slate-500 sm:inline">
+                {stepsLabel} steps
+              </span>
+            </div>
+
+            <div className="grid grid-cols-4 gap-1.5 lg:grid-cols-8">
+              <DockTile
+                icon="snowflake"
+                label={snapFrozen ? 'Return live' : 'Snap freeze'}
+                meta={snapFrozen ? 'frozen' : 'space'}
+                active={snapFrozen}
+                onClick={toggleSnap}
+              />
+              <DockTile
+                icon="pin"
+                label="Pin A"
+                meta={pinReady ? 'ready' : 'wait'}
+                active={baseline !== null}
+                disabled={!pinReady}
+                onClick={pinBaseline}
+              />
+              <DockTile
+                icon="refresh"
+                label="Flush"
+                meta="reset flow"
+                onClick={flush}
+              />
+              <DockTile
+                icon={paused ? 'play' : 'pause'}
+                label={paused ? 'Resume' : 'Pause'}
+                meta={paused ? 'paused' : 'running'}
+                active={paused}
+                onClick={togglePause}
+              />
+              <DockTile
+                icon="grid"
+                label="Lattice"
+                meta={gridVisible ? 'visible' : 'hidden'}
+                active={gridVisible}
+                onClick={toggleGrid}
+              />
+              <DockTile
+                icon="eye"
+                label={viewMode === 'smoke-vorticity' ? 'Smoke' : 'Wake'}
+                meta={viewMode === 'smoke-vorticity' ? 'vorticity' : 'velocity'}
+                active={viewMode === 'velocity-wake'}
+                onClick={() =>
+                  handleView(viewMode === 'smoke-vorticity' ? 'velocity-wake' : 'smoke-vorticity')
+                }
+              />
+              <DockTile
+                icon="target"
+                label="Calibrate"
+                meta={visionScene ? 'empty desk' : 'n/a'}
+                disabled={!visionScene}
+                onClick={calibrate}
+              />
+              <DockTile
+                icon="brush"
+                label="Clear A"
+                meta={baseline ? 'remove pin' : 'none'}
+                disabled={!baseline}
+                onClick={clearBaseline}
+              />
+            </div>
+          </div>
+        </div>
       </div>
 
       {boot.status === 'probing' ? (
-        <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#0f1724]">
-          <div className="flex items-center gap-3 rounded-xl border border-slate-800 bg-slate-950/90 px-4 py-3">
+        <div className="absolute inset-0 z-50 flex items-center justify-center bg-[#070e19]">
+          <div className="flex items-center gap-3">
             <span className="h-2 w-2 animate-pulse rounded-full bg-cyan-400" />
-            <p className="font-mono text-xs text-slate-400">Probing WebGL2 float MRT…</p>
+            <p className="font-mono text-xs tracking-wide text-slate-400">
+              Probing WebGL2 float MRT…
+            </p>
           </div>
         </div>
       ) : null}
 
       {boot.status === 'blocked' ? (
-        <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#0f1724]/95 p-6">
-          <section className="w-full max-w-lg rounded-2xl border border-rose-500/30 bg-rose-950/20 p-5">
+        <div className="absolute inset-0 z-50 flex items-center justify-center bg-[#070e19]/95 p-6">
+          <section className="w-full max-w-lg rounded-3xl bg-rose-950/25 p-6 ring-1 ring-rose-400/20 backdrop-blur">
             <h1 className="text-sm font-semibold text-rose-200">
               Boot blocked — Aervexel will not render a silent black canvas.
             </h1>
-            <ul className="mt-2 list-disc space-y-1 pl-5 text-xs leading-5 text-rose-100/90">
+            <ul className="mt-3 list-disc space-y-1 pl-5 text-xs leading-5 text-rose-100/90">
               {boot.failures.map((failure) => (
                 <li key={failure}>{failure}</li>
               ))}

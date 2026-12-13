@@ -2,15 +2,19 @@
 precision highp float;
 precision highp int;
 
-// Final viewport pass. AR-ready: solid cells composite the desk camera feed
-// from VideoTex, while the flow field owns everything outside the object.
+// Final compositing pass. Runs at the canvas' native device-pixel resolution
+// while the lattice stays at 384×192 (or 256×128), so the flow field is
+// reconstructed with smooth interpolation instead of magnified as blocks.
+// Solid cells composite the desk camera feed from VideoTex; the flow field owns
+// everything outside the object.
 
 uniform sampler2D uTex2;
 uniform sampler2D uDyeTex;
-uniform sampler2D uMaskTex;
+uniform sampler2D uDisplayMaskTex;
 uniform sampler2D uVideoTex;
 
 uniform vec2 uGridSize;
+uniform vec2 uResolution;
 uniform float uInletSpeed;
 uniform int uView;
 uniform float uShowGrid;
@@ -24,42 +28,69 @@ const vec3 CYAN = vec3(0.18, 0.79, 1.0);
 const vec3 AMBER = vec3(1.0, 0.62, 0.22);
 const vec3 GOLD = vec3(0.98, 0.83, 0.4);
 
-bool solidAt(ivec2 q) {
-  ivec2 m = ivec2(uGridSize) - 1;
-  return texelFetch(uMaskTex, clamp(q, ivec2(0), m), 0).r > 0.5;
+ivec2 gridMax() {
+  return ivec2(uGridSize) - 1;
 }
 
-vec4 maskAt(ivec2 q) {
-  ivec2 m = ivec2(uGridSize) - 1;
-  return texelFetch(uMaskTex, clamp(q, ivec2(0), m), 0);
+vec4 texelAt(sampler2D tex, ivec2 q) {
+  return texelFetch(tex, clamp(q, ivec2(0), gridMax()), 0);
 }
 
-vec2 velAt(ivec2 q) {
-  ivec2 m = ivec2(uGridSize) - 1;
-  return texelFetch(uTex2, clamp(q, ivec2(0), m), 0).zw;
+/**
+ * Smooth reconstruction in cell-centre coordinates. `g` is measured in grid
+ * cells with cell (x, y) centred at (x + 0.5, y + 0.5). The smoothstep weights
+ * remove the creases that plain bilinear upsampling leaves on a 5× magnified
+ * field, at the cost of four texel fetches. RGBA32F velocity is NEAREST-only on
+ * devices without OES_texture_float_linear, so this is done by hand.
+ */
+vec4 sampleSmooth(sampler2D tex, vec2 g) {
+  vec2 c = g - 0.5;
+  vec2 base = floor(c);
+  vec2 f = c - base;
+  f = f * f * (3.0 - 2.0 * f);
+  ivec2 i = ivec2(base);
+  vec4 a = texelAt(tex, i);
+  vec4 b = texelAt(tex, i + ivec2(1, 0));
+  vec4 d = texelAt(tex, i + ivec2(0, 1));
+  vec4 e = texelAt(tex, i + ivec2(1, 1));
+  return mix(mix(a, b, f.x), mix(d, e, f.x), f.y);
+}
+
+float hash12(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
 }
 
 void main() {
-  ivec2 p = ivec2(gl_FragCoord.xy);
-  float smoke = clamp(texelFetch(uDyeTex, p, 0).r, 0.0, 1.0);
-  vec2 u = texelFetch(uTex2, p, 0).zw;
-  bool solid = solidAt(p);
+  vec2 g = gl_FragCoord.xy / uResolution * uGridSize;
+
+  float smoke = clamp(sampleSmooth(uDyeTex, g).r, 0.0, 1.0);
+
+  // uDisplayMaskTex is a CPU-blurred copy of the binary lattice mask (σ ≈ 1.2
+  // cells), so hardware LINEAR sampling yields a continuous silhouette contour
+  // instead of the 384-wide lattice staircase. R = solid, A = Baseline A.
+  vec2 maskUv = clamp(g / uGridSize, vec2(0.0), vec2(1.0));
+  vec4 mask = texture(uDisplayMaskTex, maskUv);
+  float coverage = clamp(mask.r, 0.0, 1.0);
 
   vec3 color = BG;
 
-  // Grid hairlines.
-  if (uShowGrid > 0.5 && !solid) {
-    float gx = step(mod(float(p.x), 32.0), 0.5);
-    float gy = step(mod(float(p.y), 32.0), 0.5);
-    color += vec3(0.03, 0.05, 0.07) * max(gx, gy);
+  // Cell-aligned lattice hairlines, kept one device pixel wide at any zoom.
+  if (uShowGrid > 0.5) {
+    vec2 lattice = g / 32.0;
+    vec2 dist = abs(fract(lattice - 0.5) - 0.5) / max(fwidth(lattice), vec2(1e-5));
+    float line = 1.0 - min(min(dist.x, dist.y), 1.0);
+    color += vec3(0.035, 0.065, 0.095) * line * (1.0 - coverage);
   }
 
   if (uView == 0) {
-    // Signed vorticity from a central-difference curl.
-    vec2 left = velAt(p - ivec2(1, 0));
-    vec2 right = velAt(p + ivec2(1, 0));
-    vec2 bottom = velAt(p - ivec2(0, 1));
-    vec2 top = velAt(p + ivec2(0, 1));
+    // Signed vorticity from a central-difference curl of the smooth field.
+    const float h = 1.0;
+    vec2 left = sampleSmooth(uTex2, g - vec2(h, 0.0)).zw;
+    vec2 right = sampleSmooth(uTex2, g + vec2(h, 0.0)).zw;
+    vec2 bottom = sampleSmooth(uTex2, g - vec2(0.0, h)).zw;
+    vec2 top = sampleSmooth(uTex2, g + vec2(0.0, h)).zw;
     float omega = 0.5 * ((right.y - left.y) - (top.x - bottom.x));
     float s = tanh(omega * 34.0);
     vec3 tint = s > 0.0 ? AMBER : CYAN;
@@ -69,6 +100,7 @@ void main() {
     color = mix(color, SMOKE, clamp(smokeGlow, 0.0, 0.95));
   } else {
     // Velocity magnitude + reverse-flow wake tint.
+    vec2 u = sampleSmooth(uTex2, g).zw;
     float speed = length(u);
     float norm = clamp(speed / max(1.25 * uInletSpeed, 1e-4), 0.0, 1.6);
     vec3 ramp = mix(vec3(0.012, 0.026, 0.05), vec3(0.06, 0.24, 0.36), smoothstep(0.0, 0.9, norm));
@@ -82,46 +114,49 @@ void main() {
     }
   }
 
-  // Baseline A ghost: dotted gold edge drawn last, over both the live flow and
-  // the current body, so Prototype B can be aligned on top of the pinned outline
-  // even when B is slightly larger than A.
-  vec4 mask = maskAt(p);
-  bool ghostPixel = false;
-  if (mask.a > 0.5) {
-    bool edge = !(maskAt(p + ivec2(1, 0)).a > 0.5) ||
-      !(maskAt(p - ivec2(1, 0)).a > 0.5) ||
-      !(maskAt(p + ivec2(0, 1)).a > 0.5) ||
-      !(maskAt(p - ivec2(0, 1)).a > 0.5);
-    float dash = step(0.5, fract((float(p.x) - float(p.y)) * 0.16));
-    ghostPixel = edge && dash > 0.5;
+  // Baseline A ghost: the 0.5 iso-contour of the pinned mask, dashed in
+  // continuous grid space so the dashes stay square at native resolution.
+  float ghost = 0.0;
+  if (mask.a > 0.001) {
+    float band = 1.0 - smoothstep(0.04, 0.16, abs(mask.a - 0.5));
+    float dash = step(0.5, fract((g.x - g.y) * 0.16));
+    ghost = band * dash;
   }
 
-  if (solid) {
-    bool rim = !solidAt(p + ivec2(1, 0)) || !solidAt(p - ivec2(1, 0)) ||
-      !solidAt(p + ivec2(0, 1)) || !solidAt(p - ivec2(0, 1));
+  // Anti-aliased silhouette: the blurred coverage doubles as edge coverage, so
+  // object edges are continuous at native resolution rather than cell steps.
+  float bodyMix = smoothstep(0.34, 0.48, coverage);
+  if (bodyMix > 0.0) {
     vec3 body;
     if (uHasVideo > 0.5) {
       // The physical object is re-skinned from the desk camera feed, slightly
       // graded toward the instrument palette. Only solid cells are composited,
       // so the camera pixels can never hide the flow field.
-      vec3 cam = texelFetch(uVideoTex, p, 0).rgb;
+      vec3 cam = texture(uVideoTex, maskUv).rgb;
       float luma = dot(cam, vec3(0.299, 0.587, 0.114));
       cam = mix(vec3(luma), cam, 0.72) * vec3(0.93, 0.98, 1.04);
       body = mix(cam, vec3(0.09, 0.13, 0.19), 0.16);
     } else {
-      float hatch = 0.5 + 0.5 * sin((float(p.x) + float(p.y)) * 0.85);
+      float hatch = 0.5 + 0.5 * sin((g.x + g.y) * 0.85);
       body = vec3(0.09, 0.13, 0.19) + hatch * 0.018 + smoke * 0.03;
     }
-    color = rim ? mix(CYAN, vec3(0.35, 0.85, 1.0), 0.3) : body;
+
+    float rim = smoothstep(0.50, 0.58, coverage) * (1.0 - smoothstep(0.62, 0.74, coverage));
+    color = mix(color, body, bodyMix);
+    color = mix(color, mix(CYAN, vec3(0.35, 0.85, 1.0), 0.3), rim * 0.9);
   }
 
-  if (ghostPixel) color = mix(color, GOLD, solid ? 0.62 : 0.72);
+  if (ghost > 0.0) color = mix(color, GOLD, ghost * (0.62 + 0.1 * bodyMix));
 
   // Subtle vignette keeps the instrument feel without crushing the smoke.
-  vec2 uv = (vec2(p) + 0.5) / uGridSize;
+  vec2 uv = g / uGridSize;
   vec2 d = uv - 0.5;
   float vignette = 1.0 - 0.35 * dot(d, d);
   color *= vignette;
+
+  // One-LSB dither breaks up 8-bit banding in the wide smoke gradients while
+  // leaving every readout colour untouched.
+  color += (hash12(gl_FragCoord.xy) - 0.5) * (1.0 / 255.0);
 
   outColor = vec4(clamp(color, 0.0, 1.0), 1.0);
 }

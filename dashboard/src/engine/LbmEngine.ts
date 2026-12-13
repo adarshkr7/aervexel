@@ -9,6 +9,7 @@ import {
   type ViewMode,
 } from '../types/simulation';
 import {
+  createDisplayMaskTexture,
   createFloatTexture,
   createFramebuffer,
   createMaskTexture,
@@ -54,6 +55,7 @@ interface SimResources {
   readonly tex2B: WebGLTexture;
   readonly forceTex: WebGLTexture;
   readonly maskTex: WebGLTexture;
+  readonly displayMaskTex: WebGLTexture;
   readonly videoTex: WebGLTexture;
   readonly dyeA: WebGLTexture;
   readonly dyeB: WebGLTexture;
@@ -65,6 +67,10 @@ interface SimResources {
 }
 
 const SUBSTEP_LADDER = [3, 4, 6, 8] as const;
+
+/** Display-mask reconstruction kernel; σ ≈ 1.2 lattice cells. */
+const BLUR_KERNEL = [1, 6, 15, 20, 15, 6, 1] as const;
+const BLUR_KERNEL_NORM = 64;
 
 function createDyeTexture(
   gl: WebGL2RenderingContext,
@@ -160,6 +166,9 @@ export class LbmEngine {
   private uploadedMask: Uint8Array;
   private prevMask: Uint8Array;
   private maskRgba: Uint8Array;
+  /** Display-only RGBA8: R = blurred solid coverage, A = blurred Baseline A. */
+  private displayMaskRgba: Uint8Array;
+  private blurScratch: Float32Array;
   private maskDirty = true;
   private resetSettlingOnMask = true;
   private pendingStats: MaskStats | null = null;
@@ -195,6 +204,11 @@ export class LbmEngine {
   private lastEmitAt = 0;
   private destroyed = false;
 
+  /** Display backing-store size in device pixels (never tied to the grid). */
+  private displayWidth = 0;
+  private displayHeight = 0;
+  private readonly handleWindowResize = (): void => this.resizeDisplay();
+
   constructor(options: LbmEngineOptions) {
     this.gl = options.gl;
     this.canvas = options.canvas;
@@ -210,14 +224,16 @@ export class LbmEngine {
     this.displayProgram = createGlProgram(this.gl, fullscreenVert, displayFrag, 'display');
     this.vao = createFullscreenVao(this.gl);
 
-    this.canvas.width = this.grid.width;
-    this.canvas.height = this.grid.height;
+    this.resizeDisplay();
+    window.addEventListener('resize', this.handleWindowResize);
 
     const total = this.grid.width * this.grid.height;
     this.currMask = new Uint8Array(total);
     this.uploadedMask = new Uint8Array(total);
     this.prevMask = new Uint8Array(total);
     this.maskRgba = new Uint8Array(total * 4);
+    this.displayMaskRgba = new Uint8Array(total * 4);
+    this.blurScratch = new Float32Array(total);
 
     this.res = this.createResources(this.grid);
     this.resetFields();
@@ -235,6 +251,7 @@ export class LbmEngine {
     const tex2B = createFloatTexture(gl, grid.width, grid.height);
     const forceTex = createFloatTexture(gl, grid.width, grid.height);
     const maskTex = createMaskTexture(gl, grid.width, grid.height);
+    const displayMaskTex = createDisplayMaskTexture(gl, grid.width, grid.height);
     const videoTex = createVideoTexture(gl, grid.width, grid.height);
     const dyeA = createDyeTexture(gl, grid.width, grid.height);
     const dyeB = createDyeTexture(gl, grid.width, grid.height);
@@ -262,6 +279,7 @@ export class LbmEngine {
       tex2B,
       forceTex,
       maskTex,
+      displayMaskTex,
       videoTex,
       dyeA,
       dyeB,
@@ -283,6 +301,7 @@ export class LbmEngine {
     gl.deleteTexture(res.tex2B);
     gl.deleteTexture(res.forceTex);
     gl.deleteTexture(res.maskTex);
+    gl.deleteTexture(res.displayMaskTex);
     gl.deleteTexture(res.videoTex);
     gl.deleteTexture(res.dyeA);
     gl.deleteTexture(res.dyeB);
@@ -375,6 +394,8 @@ export class LbmEngine {
     this.uploadedMask = new Uint8Array(total);
     this.prevMask = new Uint8Array(total);
     this.maskRgba = new Uint8Array(total * 4);
+    this.displayMaskRgba = new Uint8Array(total * 4);
+    this.blurScratch = new Float32Array(total);
     this.maskStats = EMPTY_STATS;
     this.baselineMask = null;
     this.maskDirty = true;
@@ -390,8 +411,7 @@ export class LbmEngine {
       }
     }
 
-    this.canvas.width = grid.width;
-    this.canvas.height = grid.height;
+    this.resizeDisplay();
     this.res = this.createResources(grid);
     this.resetFields();
     this.warmupFrames = 0;
@@ -664,6 +684,7 @@ export class LbmEngine {
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
+    window.removeEventListener('resize', this.handleWindowResize);
     if (this.rafHandle !== null) {
       cancelAnimationFrame(this.rafHandle);
       this.rafHandle = null;
@@ -843,6 +864,34 @@ export class LbmEngine {
     this.dyeReadIsA = !this.dyeReadIsA;
   }
 
+  /**
+   * Sizes the display backing store from the canvas CSS box at device-pixel
+   * density. The lattice stays at 384×192 (or 256×128) for physics; only the
+   * final compositing pass runs at native resolution, so smoke, vorticity and
+   * silhouette edges are reconstructed instead of magnified as blocks.
+   */
+  private resizeDisplay(): void {
+    const rect = this.canvas.getBoundingClientRect();
+    const cssWidth = Math.max(1, Math.round(rect.width || window.innerWidth));
+    const cssHeight = Math.max(1, Math.round(rect.height || window.innerHeight));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    // Cap the pixel budget so a 4K retina window cannot stall the display pass.
+    const maxPixels = 2_600_000;
+    let scale = dpr;
+    const budgeted = cssWidth * cssHeight * scale * scale;
+    if (budgeted > maxPixels) scale *= Math.sqrt(maxPixels / budgeted);
+
+    const width = Math.max(1, Math.round(cssWidth * scale));
+    const height = Math.max(1, Math.round(cssHeight * scale));
+    if (width === this.canvas.width && height === this.canvas.height) return;
+
+    this.canvas.width = width;
+    this.canvas.height = height;
+    this.displayWidth = width;
+    this.displayHeight = height;
+  }
+
   private renderDisplay(): void {
     const gl = this.gl;
     const res = this.res;
@@ -851,16 +900,20 @@ export class LbmEngine {
     const velocity = this.readIsA ? res.tex2A : res.tex2B;
     const dye = this.dyeReadIsA ? res.dyeA : res.dyeB;
 
+    const viewWidth = this.displayWidth || this.canvas.width;
+    const viewHeight = this.displayHeight || this.canvas.height;
+
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, width, height);
+    gl.viewport(0, 0, viewWidth, viewHeight);
     gl.useProgram(this.displayProgram.program);
 
     bindTexture(gl, this.displayProgram, 'uTex2', 0, velocity);
     bindTexture(gl, this.displayProgram, 'uDyeTex', 1, dye);
-    bindTexture(gl, this.displayProgram, 'uMaskTex', 2, res.maskTex);
+    bindTexture(gl, this.displayProgram, 'uDisplayMaskTex', 2, res.displayMaskTex);
     bindTexture(gl, this.displayProgram, 'uVideoTex', 3, res.videoTex);
 
     gl.uniform2f(uniform(this.displayProgram, 'uGridSize'), width, height);
+    gl.uniform2f(uniform(this.displayProgram, 'uResolution'), viewWidth, viewHeight);
     gl.uniform1f(uniform(this.displayProgram, 'uInletSpeed'), PHYSICS.inletSpeed);
     gl.uniform1i(
       uniform(this.displayProgram, 'uView'),
@@ -940,6 +993,7 @@ export class LbmEngine {
 
     this.uploadedMask.set(this.currMask);
     this.maskDirty = false;
+    this.updateDisplayMask();
 
     const frontalHeight = maxY >= 0 ? maxY - minY + 1 : 0;
     const chordLength = maxX >= 0 ? maxX - minX + 1 : 0;
@@ -971,6 +1025,81 @@ export class LbmEngine {
   }
 
   /**
+   * Rebuilds the display-only mask: a separable 7-tap (σ ≈ 1.2 cells) blur of
+   * the binary silhouette and Baseline A, so the native-resolution compositing
+   * pass can draw one continuous contour instead of the lattice staircase.
+   * Runs only when the mask changes — never per frame.
+   */
+  private updateDisplayMask(): void {
+    const gl = this.gl;
+    const { width, height } = this.grid;
+    const rgba = this.displayMaskRgba;
+    rgba.fill(0);
+    this.blurMaskChannel(this.currMask, rgba, 0, width, height);
+    this.blurMaskChannel(this.baselineMask, rgba, 3, width, height);
+
+    gl.bindTexture(gl.TEXTURE_2D, this.res.displayMaskTex);
+    gl.texSubImage2D(
+      gl.TEXTURE_2D,
+      0,
+      0,
+      0,
+      width,
+      height,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      rgba,
+    );
+    gl.bindTexture(gl.TEXTURE_2D, null);
+  }
+
+  /**
+   * Separable 7-tap blur (σ ≈ 1.2 cells) of one binary channel into
+   * `out[outOffset]`. Wider than a bilinear reconstruction so the vision
+   * pipeline's one-cell contour noise reads as a smooth surface at native
+   * resolution, while the physics mask itself stays strictly binary.
+   */
+  private blurMaskChannel(
+    src: Uint8Array | null,
+    out: Uint8Array,
+    outOffset: number,
+    width: number,
+    height: number,
+  ): void {
+    if (src === null) return;
+    const scratch = this.blurScratch;
+    const lastX = width - 1;
+    const lastY = height - 1;
+    const kernel = BLUR_KERNEL;
+    const radius = (kernel.length - 1) / 2;
+    const norm = BLUR_KERNEL_NORM;
+
+    for (let y = 0; y < height; y += 1) {
+      const row = y * width;
+      for (let x = 0; x < width; x += 1) {
+        let acc = 0;
+        for (let k = -radius; k <= radius; k += 1) {
+          const sx = Math.min(lastX, Math.max(0, x + k));
+          acc += (src[row + sx] !== 0 ? 1 : 0) * kernel[k + radius];
+        }
+        scratch[row + x] = acc / norm;
+      }
+    }
+
+    for (let y = 0; y < height; y += 1) {
+      const row = y * width;
+      for (let x = 0; x < width; x += 1) {
+        let acc = 0;
+        for (let k = -radius; k <= radius; k += 1) {
+          const sy = Math.min(lastY, Math.max(0, y + k));
+          acc += scratch[sy * width + x] * kernel[k + radius];
+        }
+        out[(row + x) * 4 + outOffset] = Math.round((acc / norm) * 255);
+      }
+    }
+  }
+
+  /**
    * Ghost-only upload: rewrites MaskTex alpha without touching curr/prev/safe
    * pixels, stats, or the settling clock. Used when Baseline A is pinned or
    * cleared while the simulation is frozen and maskDirty is false.
@@ -996,6 +1125,7 @@ export class LbmEngine {
       rgba,
     );
     gl.bindTexture(gl.TEXTURE_2D, null);
+    this.updateDisplayMask();
   }
 
   private emitTelemetry(now: number): void {

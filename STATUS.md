@@ -14,8 +14,12 @@ stability (+129%); a confidence-adaptive EMA replaced it and now cuts moving are
 step delta by **55.5%** with IoU parity (largest area jump 1,450 → 323 px). Day 4
 HUD display smoothing has also shipped: a 450 ms EMA on the *displayed*
 area/centroid (never the mask) cuts moving display step by **47.4%** area and
-**61.4%** centroid. No physical webcam or footage is available, so the hostile
-feed is a labelled synthetic stand-in. Next up is Day 3 Test 3 (real users).
+**61.4%** centroid. The dashboard now uses the reference-inspired floating HUD
+(tunnel panel, preset cards, results dial, timeline dock), and the final
+composite runs at native device resolution with smoothed dye/velocity sampling
+and a display-only blurred silhouette mask. No physical webcam or footage is
+available, so the hostile feed is a labelled synthetic stand-in. Next up is
+Day 3 Test 3 (real users).
 
 ## Status by area
 
@@ -77,6 +81,13 @@ feed is a labelled synthetic stand-in. Next up is Day 3 Test 3 (real users).
   physics change: mask, IoU gate, pin gate, and settled means are untouched.
   A headless Edge smoke run of the hostile feed at 1280 × 720 rendered both
   display rows with zero console errors. See `docs/ITERATION.md`.
+- **Native-resolution HUD composite (2026-12-13):** the canvas backing store is
+  now CSS size × device-pixel ratio (capped at 2.6 MP) instead of 384 × 192.
+  Dye, velocity and vorticity are reconstructed with smooth interpolation, the
+  silhouette uses a display-only σ ≈ 1.2-cell blurred mask for anti-aliased
+  contours, and one-LSB dither removes banding. Headless Edge at 1280 × 720 and
+  1920 × 1080 shows zero console errors and fully visible panels (no clipped
+  right-panel text; the 720p layout hides the optional PiP preview).
 - A/B check (Plate 12°, `grid=fast`, headless software rasterizer):
   settled at `t* = 5.23` with an 8/8 window; Baseline A `c_d = 1.93`,
   `c_l = +1.00`, blockage `8.6%`; trimming B produced `+20% drag`,
