@@ -17,11 +17,17 @@ uniform sampler2D uTex0;
 uniform sampler2D uTex1;
 uniform sampler2D uTex2;
 uniform sampler2D uMaskTex;
+uniform sampler2D uIbbTex0;
+uniform sampler2D uIbbTex1;
 
 uniform vec2 uGridSize;
 uniform float uInletSpeed;
+uniform float uPerturb;
 uniform float uTau0;
 uniform float uSmagorinsky;
+uniform float uSmagorinskyCs;
+uniform float uMrt;
+uniform float uIbb;
 uniform float uComputeForces;
 
 layout(location = 0) out vec4 outTex0;
@@ -38,9 +44,8 @@ const float W[9] = float[9](
   4.0 / 9.0, 1.0 / 9.0, 1.0 / 9.0, 1.0 / 9.0, 1.0 / 9.0,
   1.0 / 36.0, 1.0 / 36.0, 1.0 / 36.0, 1.0 / 36.0);
 
-const float TAU_FLOOR = 0.525;
+const float TAU_FLOOR = 0.515;
 const float TAU_SPONGE = 1.6;
-const float SMAG_CS = 0.14;
 const float RHO0 = 1.0;
 const float RHO_MIN = 0.7;
 const float RHO_MAX = 1.3;
@@ -59,6 +64,12 @@ float popAt(ivec2 q, int i) {
   if (i < 4) return texelFetch(uTex0, q, 0)[i];
   if (i < 8) return texelFetch(uTex1, q, 0)[i - 4];
   return texelFetch(uTex2, q, 0).x;
+}
+
+float ibbFrac(ivec2 q, int kOut) {
+  // kOut is in 1..8 pointing from fluid node q toward the solid neighbor.
+  if (kOut <= 4) return texelFetch(uIbbTex0, q, 0)[kOut - 1];
+  return texelFetch(uIbbTex1, q, 0)[kOut - 5];
 }
 
 vec3 clampMacro(vec3 macro) {
@@ -151,21 +162,40 @@ void main() {
       // Inlet / outlet handled explicitly below.
       f[i] = W[i];
     } else if (solidAt(q)) {
-      // Halfway bounce-back from the current cell's opposite population.
-      f[i] = popAt(p, OPP[i]);
+      int kOut = OPP[i];
+      if (uIbb > 0.5) {
+        float qf = clamp(ibbFrac(p, kOut), 0.02, 1.0);
+        if (qf < 0.5) {
+          ivec2 pf2 = p + C[i];
+          if (inBounds(pf2, size) && !solidAt(pf2)) {
+            f[i] = 2.0 * qf * popAt(p, kOut) + (1.0 - 2.0 * qf) * popAt(pf2, kOut);
+          } else {
+            f[i] = popAt(p, kOut);
+          }
+        } else {
+          float inv2q = 0.5 / qf;
+          f[i] = inv2q * popAt(p, kOut) + (1.0 - inv2q) * popAt(p, i);
+        }
+      } else {
+        // Halfway bounce-back from the current cell's opposite population.
+        f[i] = popAt(p, kOut);
+      }
     } else {
       f[i] = popAt(q, i);
     }
   }
 
-  // 4a. Zou-He velocity inlet at x = 0 (u = (uInlet, 0)).
+  // 4a. Zou-He velocity inlet at x = 0 (u = (uInlet, uyPerturb)).
   float rhoIn = 1.0;
+  float uyIn = 0.0;
   if (p.x == 0) {
+    uyIn = uPerturb * sin(3.14159265 * float(p.y) / max(uGridSize.y, 1.0));
     float denom = max(1.0 - uInletSpeed, 1e-4);
     rhoIn = (f[0] + f[2] + f[4] + 2.0 * (f[3] + f[6] + f[7])) / denom;
+    float vyDiff = 0.5 * (f[2] - f[4]);
     f[1] = f[3] + (2.0 / 3.0) * rhoIn * uInletSpeed;
-    f[5] = f[7] - 0.5 * (f[2] - f[4]) + (1.0 / 6.0) * rhoIn * uInletSpeed;
-    f[8] = f[6] + 0.5 * (f[2] - f[4]) + (1.0 / 6.0) * rhoIn * uInletSpeed;
+    f[5] = f[7] - vyDiff + (1.0 / 6.0) * rhoIn * uInletSpeed + 0.5 * rhoIn * uyIn;
+    f[8] = f[6] + vyDiff + (1.0 / 6.0) * rhoIn * uInletSpeed - 0.5 * rhoIn * uyIn;
   }
 
   // 4b. Zero-gradient outlet: copy all nine populations from x = Nx - 2.
@@ -182,7 +212,7 @@ void main() {
   if (p.x == 0) {
     rho = rhoIn;
     ux = uInletSpeed;
-    uy = 0.0;
+    uy = uyIn;
   }
 
   vec3 macro = clampMacro(vec3(rho, ux, uy));
@@ -219,29 +249,99 @@ void main() {
       pyy += neq * cy * cy;
       pxy += neq * cx * cy;
     }
+    float cs = clamp(uSmagorinskyCs, 0.05, 0.30);
     float frobenius = sqrt(pxx * pxx + pyy * pyy + 2.0 * pxy * pxy);
     float t2 = tauBase * tauBase +
-      18.0 * sqrt(2.0) * SMAG_CS * SMAG_CS * frobenius / max(macro.x, 1e-6);
+      18.0 * sqrt(2.0) * cs * cs * frobenius / max(macro.x, 1e-6);
     tauEff = 0.5 * (tauBase + sqrt(max(t2, tauBase * tauBase)));
   }
 
   float invTau = 1.0 / max(tauEff, 0.5 + 1e-4);
   float post[9];
-  for (int i = 0; i < 9; i++) {
-    post[i] = clamp(f[i] - invTau * (f[i] - eq[i]), 0.0, 2.0);
+  if (uMrt > 0.5) {
+    // Orthogonal D2Q9 MRT collision (Lallemand & Luo 2000) in exact lattice order
+    // [0:(0,0), 1:(1,0), 2:(0,1), 3:(-1,0), 4:(0,-1), 5:(1,1), 6:(-1,1), 7:(-1,-1), 8:(1,-1)].
+    float f13 = f[1] + f[3];
+    float f24 = f[2] + f[4];
+    float f57 = f[5] + f[7];
+    float f68 = f[6] + f[8];
+    float axisSum = f13 + f24;
+    float diagSum = f57 + f68;
+
+    float m0 = f[0] + axisSum + diagSum;
+    float m1 = -4.0 * f[0] - axisSum + 2.0 * diagSum;
+    float m2 = 4.0 * f[0] - 2.0 * axisSum + diagSum;
+    float m3 = (f[1] - f[3]) + (f[5] - f[6] - f[7] + f[8]);
+    float m4 = -2.0 * (f[1] - f[3]) + (f[5] - f[6] - f[7] + f[8]);
+    float m5 = (f[2] - f[4]) + (f[5] + f[6] - f[7] - f[8]);
+    float m6 = -2.0 * (f[2] - f[4]) + (f[5] + f[6] - f[7] - f[8]);
+    float m7 = f13 - f24;
+    float m8 = f57 - f68;
+
+    float rhoM = macro.x;
+    float uxM = macro.y;
+    float uyM = macro.z;
+    float u2 = uxM * uxM + uyM * uyM;
+    float jx = rhoM * uxM;
+    float jy = rhoM * uyM;
+
+    float meq1 = rhoM * (-2.0 + 3.0 * u2);
+    float meq2 = rhoM * (1.0 - 3.0 * u2);
+    float meq4 = -jx;
+    float meq6 = -jy;
+    float meq7 = rhoM * (uxM * uxM - uyM * uyM);
+    float meq8 = rhoM * uxM * uyM;
+
+    // Ghost-mode relaxation rates: attenuate acoustic bulk oscillations (s_e)
+    // and checkerboard modes while keeping shear viscosity strictly at 1 / tauEff.
+    float se = 0.85;
+    float seps = 1.4;
+    float sq = 1.2;
+
+    float mp0 = m0 / 9.0;
+    float mp1 = (m1 - se * (m1 - meq1)) / 36.0;
+    float mp2 = (m2 - seps * (m2 - meq2)) / 36.0;
+    float mp3 = jx / 6.0;
+    float mp4 = (m4 - sq * (m4 - meq4)) / 12.0;
+    float mp5 = jy / 6.0;
+    float mp6 = (m6 - sq * (m6 - meq6)) / 12.0;
+    float mp7 = (m7 - invTau * (m7 - meq7)) / 4.0;
+    float mp8 = (m8 - invTau * (m8 - meq8)) / 4.0;
+
+    post[0] = clamp(mp0 - 4.0 * mp1 + 4.0 * mp2, 0.0, 2.0);
+    post[1] = clamp(mp0 - mp1 - 2.0 * mp2 + mp3 - 2.0 * mp4 + mp7, 0.0, 2.0);
+    post[2] = clamp(mp0 - mp1 - 2.0 * mp2 + mp5 - 2.0 * mp6 - mp7, 0.0, 2.0);
+    post[3] = clamp(mp0 - mp1 - 2.0 * mp2 - mp3 + 2.0 * mp4 + mp7, 0.0, 2.0);
+    post[4] = clamp(mp0 - mp1 - 2.0 * mp2 - mp5 + 2.0 * mp6 - mp7, 0.0, 2.0);
+    post[5] = clamp(mp0 + 2.0 * mp1 + mp2 + mp3 + mp4 + mp5 + mp6 + mp8, 0.0, 2.0);
+    post[6] = clamp(mp0 + 2.0 * mp1 + mp2 - mp3 - mp4 + mp5 + mp6 - mp8, 0.0, 2.0);
+    post[7] = clamp(mp0 + 2.0 * mp1 + mp2 - mp3 - mp4 - mp5 - mp6 + mp8, 0.0, 2.0);
+    post[8] = clamp(mp0 + 2.0 * mp1 + mp2 + mp3 + mp4 - mp5 - mp6 - mp8, 0.0, 2.0);
+  } else {
+    for (int i = 0; i < 9; i++) {
+      post[i] = clamp(f[i] - invTau * (f[i] - eq[i]), 0.0, 2.0);
+    }
   }
 
-  // 7. Pressure-offset-corrected Ladd momentum exchange on fluid cells only.
-  vec4 force = vec4(0.0, 0.0, wallAdjacent ? 1.0 : 0.0, 0.0);
+  // 7. Pressure-offset-corrected Ladd momentum exchange + eddy-viscosity telemetry.
+  // .xy = force (Fx, Fy), .z = nu_t for domain mean, .w = nu_t for domain peak.
+  float nuT = (!wallAdjacent && uSmagorinsky > 0.5 && ramp <= 0.001)
+    ? max((tauEff - tauBase) / 3.0, 0.0)
+    : 0.0;
+  vec4 force = vec4(0.0, 0.0, nuT, nuT);
   if (uComputeForces > 0.5) {
     vec2 F = vec2(0.0);
     for (int i = 1; i < 9; i++) {
       ivec2 q = p + C[i];
       if (inBounds(q, size) && solidAt(q)) {
-        F += 2.0 * (post[i] - W[i] * RHO0) * vec2(C[i]);
+        if (uIbb > 0.5) {
+          F += (post[i] + f[OPP[i]] - 2.0 * W[i] * RHO0) * vec2(C[i]);
+        } else {
+          F += 2.0 * (post[i] - W[i] * RHO0) * vec2(C[i]);
+        }
       }
     }
-    force = vec4(F, wallAdjacent ? 1.0 : 0.0, 0.0);
+    force = vec4(F, nuT, nuT);
   }
 
   writePopulations(post, macro, force);

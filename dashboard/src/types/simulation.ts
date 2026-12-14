@@ -12,15 +12,48 @@ export interface GridSize {
 }
 
 export const GRID_PRESETS = {
-  standard: { width: 384, height: 192, label: '384 × 192' },
   fast: { width: 256, height: 128, label: '256 × 128 Fast' },
+  standard: { width: 384, height: 192, label: '384 × 192' },
+  fine: { width: 512, height: 256, label: '512 × 256 Fine' },
+  ultra: { width: 768, height: 384, label: '768 × 384 WebGPU' },
 } as const satisfies Record<string, GridSize & { label: string }>;
+
+export type LesMode = 'auto' | 'on' | 'off';
+
+export type WallMode = 'curved-ibb' | 'halfway-bb';
+
+export type RegimeState =
+  | 'empty'
+  | 'open-contour'
+  | 'developing'
+  | 'steady'
+  | 'shedding';
+
+export type SolverBackendKind = 'webgl2-mrt' | 'webgpu-compute';
 
 export type GridPresetId = keyof typeof GRID_PRESETS;
 export type GridPreset = (typeof GRID_PRESETS)[GridPresetId];
 
-/** Display view: signed-vorticity smoke, or velocity with negative-ux wake tint. */
-export type ViewMode = 'smoke-vorticity' | 'velocity-wake';
+/** Display view: signed-vorticity smoke, velocity wake, or pressure c_p. */
+export type ViewMode = 'smoke-vorticity' | 'velocity-wake' | 'pressure-cp';
+
+export interface FlowProbe {
+  readonly x: number;
+  readonly y: number;
+  readonly solid: boolean;
+  readonly speedRatio: number;
+  readonly uxRatio: number;
+  readonly uyRatio: number;
+  readonly cp: number;
+  readonly vorticity: number;
+}
+
+export interface LiveForcePoint {
+  readonly steps: number;
+  readonly cd: number;
+  readonly cl: number;
+  readonly convectiveTime: number;
+}
 
 /** Input source: bundled desk clips, live webcam, or mouse/touch drawing. */
 export type SourceMode = 'clip' | 'webcam' | 'draw';
@@ -58,10 +91,16 @@ export const PHYSICS = {
   speedOfSound2: 1 / 3,
 
   /** BGK + wall-safe Smagorinsky guards. */
-  tauFloor: 0.525,
+  tauFloor: 0.515,
   /** Fixed base relaxation time. nu0 = (tau0 - 0.5) / 3 ≈ 0.0167. */
   baseTau0: 0.55,
-  smagorinskyCs: 0.14,
+  smagorinskyCs: 0.12,
+  /** Minimum Reynolds number before Auto LES activates (avoids laminar damping). */
+  laminarLesGuardRe: 190,
+  /** Reynolds onset of 3D Mode-A circular-cylinder wake instability. */
+  modeAOnsetRe: 188.5,
+  /** Re above which shedding / wake development gates use unsteady cycle checks. */
+  sheddingReThreshold: 50,
 
   /** Outlet: zero-gradient copy + 16-cell quadratic viscous sponge. */
   spongeCells: 16,
@@ -88,12 +127,16 @@ export const PHYSICS = {
 
   /** Telemetry gates. */
   convectiveSettleTime: 2.0,
+  steadyMinConvectiveTime: 10.0,
+  unsteadyMinConvectiveTime: 25.0,
+  minSheddingPeriods: 3,
   rollingWindowSeconds: 1.5,
-  /** Force readback samples retained for the settled mean (~1.5 s at 5 Hz). */
+  /** Force readback samples retained for steady settled window (~1.5–2.5 s). */
   settledWindowSamples: 8,
   /** Minimum samples before a settled mean is reported or Baseline A can pin. */
   settledMinSamples: 8,
   maskMotionThreshold: 0.015,
+  blockageBiasPct: 10,
   highBlockagePct: 25,
   matchedScaleTolerancePct: 3,
 } as const;
@@ -229,40 +272,117 @@ export interface SettledReadout {
   readonly sampleCount: number;
 }
 
+export interface SpectralBin {
+  readonly st: number;
+  readonly power: number;
+}
+
+export interface SurfaceCpPoint {
+  readonly xNorm: number;
+  readonly cpUpper: number | null;
+  readonly cpLower: number | null;
+}
+
+export interface SurfaceFeaturePoint {
+  readonly xNorm: number;
+  readonly yNorm: number;
+  readonly gridX: number;
+  readonly gridY: number;
+  readonly cp: number;
+  readonly kind: 'stagnation' | 'separation';
+}
+
+export interface WakeRakeSample {
+  readonly yNorm: number;
+  readonly uxRatio: number;
+}
+
+export interface WakeRakeProfile {
+  readonly enabled: boolean;
+  readonly xNorm: number;
+  readonly xCell: number;
+  readonly cdWake: number;
+  readonly samples: readonly WakeRakeSample[];
+}
+
+export interface SweepPoint {
+  readonly param: number;
+  readonly label: string;
+  readonly reynolds: number;
+  readonly cd: number;
+  readonly cl: number;
+  readonly clRms: number;
+  readonly ld: number;
+  readonly st: number | null;
+  readonly roshkoSt: number | null;
+  readonly settled: boolean;
+}
+
 export interface EngineStats {
   readonly fps: number;
   readonly substeps: number;
   readonly grid: GridSize;
   readonly paused: boolean;
   readonly smagorinskyEnabled: boolean;
+  readonly lesMode: LesMode;
+  readonly wallMode: WallMode;
+  readonly smagorinskyCs: number;
+  readonly nu0: number;
+  readonly nuTurbMean: number;
+  readonly nuTurbMax: number;
+  readonly mrtEnabled: boolean;
+  readonly particlesEnabled: boolean;
+  readonly pboAsync: boolean;
+  readonly inletSpeed: number;
+  readonly tau0: number;
   readonly computeForces: boolean;
   readonly simTimeSeconds: number;
+  readonly backendKind: SolverBackendKind;
 }
 
-/** Full state published by LbmEngine at ~5 Hz for the instrument HUD. */
+/** Full state published by solver backend at ~5 Hz for the instrument HUD. */
 export interface EngineSnapshot extends EngineStats {
   readonly viewMode: ViewMode;
   readonly steps: number;
+  readonly settleSteps: number;
   readonly mask: MaskStats;
   readonly forceX: number;
   readonly forceY: number;
   readonly cd: number;
   readonly cl: number;
   readonly reynolds: number;
-  /** Convective time t* = steps · u0 / L_ref. */
+  /** Convective time t* = settleSteps · u0 / L_ref. */
   readonly convectiveTime: number;
+  readonly regimeState: RegimeState;
   readonly settled: boolean;
-  /** Mean c_d over the rolling settled window (0 until samples exist). */
+  /** Mean c_d over the post-transient evaluation window (0 until samples exist). */
   readonly settledCd: number;
-  /** Mean c_l over the rolling settled window (0 until samples exist). */
+  /** Mean c_l over the post-transient evaluation window (0 until samples exist). */
   readonly settledCl: number;
+  /** Peak-to-peak c_l excursion over the post-transient window. */
+  readonly clPeakToPeak: number;
+  /** Number of complete shedding periods captured inside the active FFT/evaluation window. */
+  readonly observedPeriods: number;
+  /** Required convective time gate for current regime / body. */
+  readonly requiredConvectiveTime: number;
   /**
-   * RMS fluctuation of c_l over the settled window. A dimensionless 2D
-   * wake-unsteadiness index, not a physical velocity.
+   * RMS fluctuation of c_l over the evaluation window (c_l_rms).
    */
   readonly wakeUnsteadiness: number;
-  /** Force samples currently in the rolling window. */
+  /** Force samples currently in the evaluation window. */
   readonly settledSamples: number;
   /** Wall-clock span of those samples, in seconds. */
   readonly settledWindowSeconds: number;
+  /** Measured shedding Strouhal estimate from detrended Hann FFT once gated. */
+  readonly strouhal: number | null;
+  /** Normalized PSD spectrum bins across Strouhal numbers. */
+  readonly spectrum: readonly SpectralBin[];
+  /** Upper/lower surface pressure profile along chord. */
+  readonly surfaceCp: readonly SurfaceCpPoint[];
+  /** Stagnation and flow-separation feature points detected along body surface. */
+  readonly surfaceFeatures: readonly SurfaceFeaturePoint[];
+  /** Downstream virtual wake rake profile and momentum-deficit c_d_wake. */
+  readonly wakeRake: WakeRakeProfile | null;
+  /** Recent force trace points for the live oscilloscope. */
+  readonly forceSeries: readonly LiveForcePoint[];
 }

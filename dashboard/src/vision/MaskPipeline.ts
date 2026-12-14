@@ -55,6 +55,8 @@ export interface MaskTuning {
   /** 0..255 luma threshold used by Silhouette mode. */
   readonly lumaThreshold: number;
   readonly invert: boolean;
+  /** Keep all foreground components >= 120 px (e.g. wing + flap cutouts). */
+  readonly multiElement?: boolean;
   /** Debug switch for `?mask=raw`: no EMA/hysteresis/morph/component filter. */
   readonly raw: boolean;
   /** Safety invariant: clip the mask to the safe zone. False only for `?crop=off`. */
@@ -85,6 +87,7 @@ export class MaskPipeline {
   private sensitivity: number;
   private lumaThreshold: number;
   private invert: boolean;
+  private multiElement: boolean;
   private raw: boolean;
   private crop: boolean;
   private lastOutsideSafePx = 0;
@@ -107,6 +110,7 @@ export class MaskPipeline {
   private readonly conditioned: Uint8Array;
   private readonly morphA: Uint8Array;
   private readonly morphB: Uint8Array;
+  private readonly morphRefined: Uint8Array;
   private readonly morphDilated: Uint8Array;
   private readonly flipped: Uint8Array;
 
@@ -121,6 +125,7 @@ export class MaskPipeline {
     this.sensitivity = options.sensitivity;
     this.lumaThreshold = options.lumaThreshold;
     this.invert = options.invert;
+    this.multiElement = options.multiElement ?? false;
     this.raw = options.raw;
     this.crop = options.crop;
 
@@ -145,6 +150,7 @@ export class MaskPipeline {
     this.conditioned = new Uint8Array(total);
     this.morphA = new Uint8Array(total);
     this.morphB = new Uint8Array(total);
+    this.morphRefined = new Uint8Array(total);
     this.morphDilated = new Uint8Array(total);
     this.flipped = new Uint8Array(total);
 
@@ -167,6 +173,7 @@ export class MaskPipeline {
       sensitivity: this.sensitivity,
       lumaThreshold: this.lumaThreshold,
       invert: this.invert,
+      multiElement: this.multiElement,
       raw: this.raw,
       crop: this.crop,
     };
@@ -205,6 +212,7 @@ export class MaskPipeline {
       this.lumaThreshold = Math.min(255, Math.max(0, partial.lumaThreshold));
     }
     if (partial.invert !== undefined) this.invert = partial.invert;
+    if (partial.multiElement !== undefined) this.multiElement = partial.multiElement;
     if (partial.raw !== undefined) this.raw = partial.raw;
     if (partial.crop !== undefined) this.crop = partial.crop;
   }
@@ -377,6 +385,8 @@ export class MaskPipeline {
         this.morphA[cell] = solid ? 1 : 0;
       }
       this.morphClose(this.morphA, this.morphB);
+      this.refineGuidedEdges(pixels, this.morphB, this.morphRefined);
+      this.morphB.set(this.morphRefined);
     }
 
     // Canvas2D is top-down; flip once here so the lattice mask is bottom-up.
@@ -415,7 +425,11 @@ export class MaskPipeline {
     this.lastBorderLeakPx = borderLeak;
     this.lastBorderCandidatePx = borderCandidate;
 
-    const contour: ContourResult = this.analyzer.analyze(this.flipped, !this.raw);
+    const contour: ContourResult = this.analyzer.analyze(
+      this.flipped,
+      !this.raw,
+      this.multiElement,
+    );
     this.lastResult = { mask: contour.mask, stats: contour.stats };
     return this.lastResult;
   }
@@ -479,6 +493,56 @@ export class MaskPipeline {
     };
     this.lastResult = result;
     return result;
+  }
+
+  /**
+   * 3x3 luminance-guided boundary refinement: resolves low-confidence halo
+   * pixels along mask edges by voting with color-similar neighbors.
+   */
+  private refineGuidedEdges(
+    pixels: Uint8ClampedArray,
+    input: Uint8Array,
+    output: Uint8Array,
+  ): void {
+    output.set(input);
+    const { width, height } = this.grid;
+    const invTwoSigma2 = 1 / (2 * 18 * 18);
+
+    for (let y = 1; y < height - 1; y += 1) {
+      const row = y * width;
+      for (let x = 1; x < width - 1; x += 1) {
+        const cell = row + x;
+        if (this.confidence[cell] >= 0.28) continue;
+        const self = input[cell];
+        if (
+          input[cell - 1] === self &&
+          input[cell + 1] === self &&
+          input[cell - width] === self &&
+          input[cell + width] === self
+        ) {
+          continue;
+        }
+
+        const off = cell * 4;
+        const cy = 0.299 * pixels[off] + 0.587 * pixels[off + 1] + 0.114 * pixels[off + 2];
+        let fgScore = 0;
+        let bgScore = 0;
+
+        for (let dy = -1; dy <= 1; dy += 1) {
+          for (let dx = -1; dx <= 1; dx += 1) {
+            const nCell = (y + dy) * width + (x + dx);
+            const nOff = nCell * 4;
+            const ny =
+              0.299 * pixels[nOff] + 0.587 * pixels[nOff + 1] + 0.114 * pixels[nOff + 2];
+            const diff = ny - cy;
+            const w = Math.exp(-diff * diff * invTwoSigma2);
+            if (input[nCell] !== 0) fgScore += w;
+            else bgScore += w;
+          }
+        }
+        output[cell] = fgScore > bgScore ? 1 : 0;
+      }
+    }
   }
 
   /** 3x3 morphological close: dilate into a scratch buffer, erode into output. */

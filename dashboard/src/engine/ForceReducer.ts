@@ -20,12 +20,25 @@ interface ReductionLevel {
 export interface ForceReadback {
   readonly fx: number;
   readonly fy: number;
+  readonly nuTurbSum: number;
+  readonly nuTurbMax: number;
+}
+
+export interface AsyncForceSample extends ForceReadback {
+  readonly steps: number;
+}
+
+interface PboSlot {
+  readonly buffer: WebGLBuffer;
+  fence: WebGLSync | null;
+  steps: number;
+  seq: number;
 }
 
 /**
- * Collapses the full-grid ForceTex through up to three 4×4 box-sum passes and
- * reads back the tiny final level. This is the spec's 5 Hz `readPixels`
- * fallback path; PBO + fenceSync can be added later without touching callers.
+ * Collapses the full-grid ForceTex through three 4×4 box-sum passes into a
+ * 6×3 RGBA32F target (288 bytes) and packs it asynchronously via double-buffered
+ * PIXEL_PACK_BUFFER + fenceSync (zero pipeline stalls).
  */
 export class ForceReducer {
   private readonly gl: WebGL2RenderingContext;
@@ -34,6 +47,8 @@ export class ForceReducer {
   private readonly levels: ReductionLevel[] = [];
   private readonly sample: Float32Array;
   private readonly sampleSize: number;
+  private readonly slots: [PboSlot, PboSlot] | null;
+  private nextSeq = 1;
 
   private constructor(gl: WebGL2RenderingContext, grid: GridSize) {
     this.gl = gl;
@@ -69,14 +84,53 @@ export class ForceReducer {
     const final = this.levels[this.levels.length - 1];
     this.sampleSize = final.width * final.height * 4;
     this.sample = new Float32Array(this.sampleSize);
+
+    const pboA = gl.createBuffer();
+    const pboB = gl.createBuffer();
+    if (pboA && pboB) {
+      const byteLen = this.sampleSize * 4;
+      for (const buf of [pboA, pboB]) {
+        gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf);
+        gl.bufferData(gl.PIXEL_PACK_BUFFER, byteLen, gl.STREAM_READ);
+      }
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+      this.slots = [
+        { buffer: pboA, fence: null, steps: 0, seq: 0 },
+        { buffer: pboB, fence: null, steps: 0, seq: 0 },
+      ];
+    } else {
+      if (pboA) gl.deleteBuffer(pboA);
+      if (pboB) gl.deleteBuffer(pboB);
+      this.slots = null;
+    }
   }
 
   static create(gl: WebGL2RenderingContext, grid: GridSize): ForceReducer {
     return new ForceReducer(gl, grid);
   }
 
-  /** Runs all three passes. Leaves the final level bound to its framebuffer. */
-  run(forceTexture: WebGLTexture): void {
+  isAsyncPbo(): boolean {
+    return this.slots !== null;
+  }
+
+  /** Clears any in-flight PBO fences (e.g., on flow flush or grid reset). */
+  reset(): void {
+    if (!this.slots) return;
+    for (const slot of this.slots) {
+      if (slot.fence) {
+        this.gl.deleteSync(slot.fence);
+        slot.fence = null;
+      }
+      slot.steps = 0;
+      slot.seq = 0;
+    }
+  }
+
+  /**
+   * Runs the 3-pass 4×4 reduction and queues an async PBO DMA + fenceSync.
+   * Returns an immediate ForceReadback only when PBOs are unavailable.
+   */
+  submit(forceTexture: WebGLTexture, stepStamp: number): AsyncForceSample | null {
     const gl = this.gl;
     gl.useProgram(this.program.program);
     gl.bindVertexArray(this.vao);
@@ -85,7 +139,7 @@ export class ForceReducer {
     let sourceWidth = this.levels[0].width * 4;
     let sourceHeight = this.levels[0].height * 4;
 
-    this.levels.forEach((level, index) => {
+    this.levels.forEach((level) => {
       gl.bindFramebuffer(gl.FRAMEBUFFER, level.framebuffer);
       gl.viewport(0, 0, level.width, level.height);
       bindTexture(gl, this.program, 'uSrc', 0, source);
@@ -95,33 +149,105 @@ export class ForceReducer {
       source = level.texture;
       sourceWidth = level.width;
       sourceHeight = level.height;
-      if (index === this.levels.length - 1) {
-        gl.bindFramebuffer(gl.FRAMEBUFFER, level.framebuffer);
-      }
     });
-
     gl.bindVertexArray(null);
+
+    const final = this.levels[this.levels.length - 1];
+    if (!this.slots) {
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, final.framebuffer);
+      gl.readBuffer(gl.COLOR_ATTACHMENT0);
+      gl.readPixels(0, 0, final.width, final.height, gl.RGBA, gl.FLOAT, this.sample);
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+      return { ...this.sumSample(), steps: stepStamp };
+    }
+
+    const freeSlot = this.slots.find((slot) => slot.fence === null);
+    if (!freeSlot) {
+      // Both PBO slots are still in flight on the GPU; skip without stalling.
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      return null;
+    }
+
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, final.framebuffer);
+    gl.readBuffer(gl.COLOR_ATTACHMENT0);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, freeSlot.buffer);
+    gl.readPixels(0, 0, final.width, final.height, gl.RGBA, gl.FLOAT, 0);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+
+    const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    if (!fence) {
+      // Sync creation failed; fall back to immediate read.
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, freeSlot.buffer);
+      gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, this.sample);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+      return { ...this.sumSample(), steps: stepStamp };
+    }
+
+    freeSlot.fence = fence;
+    freeSlot.steps = stepStamp;
+    freeSlot.seq = this.nextSeq++;
+    gl.flush();
+    return null;
   }
 
-  read(): ForceReadback {
+  /**
+   * Non-blocking poll (`timeout = 0`) of the oldest completed PBO readback.
+   * Returns null if GPU work is still pending.
+   */
+  poll(): AsyncForceSample | null {
+    if (!this.slots) return null;
     const gl = this.gl;
-    const final = this.levels[this.levels.length - 1];
-    gl.bindFramebuffer(gl.FRAMEBUFFER, final.framebuffer);
-    gl.readBuffer(gl.COLOR_ATTACHMENT0);
-    gl.readPixels(0, 0, final.width, final.height, gl.RGBA, gl.FLOAT, this.sample);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
+    // Order pending slots oldest-first so force timestamps remain monotonic.
+    const pending = this.slots
+      .filter((slot) => slot.fence !== null)
+      .sort((a, b) => a.seq - b.seq);
+
+    for (const slot of pending) {
+      const fence = slot.fence;
+      if (!fence) continue;
+      const status = gl.clientWaitSync(fence, 0, 0);
+      if (status === gl.ALREADY_SIGNALED || status === gl.CONDITION_SATISFIED) {
+        gl.bindBuffer(gl.PIXEL_PACK_BUFFER, slot.buffer);
+        gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, this.sample);
+        gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+        gl.deleteSync(fence);
+        slot.fence = null;
+        const steps = slot.steps;
+        return { ...this.sumSample(), steps };
+      }
+      // Preserve order: do not overtake an older unready slot.
+      break;
+    }
+
+    return null;
+  }
+
+  private sumSample(): ForceReadback {
     let fx = 0;
     let fy = 0;
+    let nuTurbSum = 0;
+    let nuTurbMax = 0;
     for (let index = 0; index < this.sampleSize; index += 4) {
       fx += this.sample[index];
       fy += this.sample[index + 1];
+      nuTurbSum += this.sample[index + 2];
+      if (this.sample[index + 3] > nuTurbMax) {
+        nuTurbMax = this.sample[index + 3];
+      }
     }
-    return { fx, fy };
+    return { fx, fy, nuTurbSum, nuTurbMax };
   }
 
   destroy(): void {
     const gl = this.gl;
+    this.reset();
+    if (this.slots) {
+      for (const slot of this.slots) {
+        gl.deleteBuffer(slot.buffer);
+      }
+    }
     for (const level of this.levels) {
       gl.deleteFramebuffer(level.framebuffer);
       gl.deleteTexture(level.texture);

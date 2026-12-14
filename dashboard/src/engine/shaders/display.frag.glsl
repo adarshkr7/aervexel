@@ -98,7 +98,7 @@ void main() {
 
     float smokeGlow = smoke * (0.6 + 1.0 * smoke);
     color = mix(color, SMOKE, clamp(smokeGlow, 0.0, 0.95));
-  } else {
+  } else if (uView == 1) {
     // Velocity magnitude + reverse-flow wake tint.
     vec2 u = sampleSmooth(uTex2, g).zw;
     float speed = length(u);
@@ -112,6 +112,27 @@ void main() {
       float bleed = clamp(-u.x / (0.5 * max(uInletSpeed, 1e-4)), 0.0, 1.0);
       color = mix(color, vec3(0.82, 0.18, 0.38), 0.10 + 0.32 * bleed);
     }
+  } else {
+    // Isothermal pressure coefficient c_p referenced to far-field outlet density
+    // (cancels mean channel pressurization from the Zou-He inlet ramp).
+    int rx = max(0, int(uGridSize.x) - 24);
+    int ryBot = min(int(uGridSize.y) - 1, 10);
+    int ryTop = max(0, int(uGridSize.y) - 11);
+    float rhoRef = 0.5 * (texelAt(uTex2, ivec2(rx, ryBot)).g + texelAt(uTex2, ivec2(rx, ryTop)).g);
+    float rho = sampleSmooth(uTex2, g).g;
+    float qDyn = max(0.5 * uInletSpeed * uInletSpeed, 1e-5);
+    float cp = ((rho - rhoRef) / 3.0) / qDyn;
+    float s = tanh(cp * 0.65);
+    vec3 neutral = vec3(0.035, 0.06, 0.11);
+    vec3 suction = mix(neutral, vec3(0.16, 0.72, 0.98), clamp(-s, 0.0, 1.0));
+    vec3 stagnation = mix(neutral, vec3(0.98, 0.44, 0.20), clamp(s, 0.0, 1.0));
+    color = s >= 0.0 ? stagnation : suction;
+
+    float contourVal = cp * 2.0;
+    float isoDist = abs(fract(contourVal - 0.5) - 0.5) / max(fwidth(contourVal), 1e-4);
+    float isoLine = 1.0 - min(isoDist, 1.0);
+    color += vec3(0.12, 0.16, 0.22) * isoLine * 0.6;
+    color = mix(color, SMOKE, smoke * 0.22);
   }
 
   // Baseline A ghost: the 0.5 iso-contour of the pinned mask, dashed in

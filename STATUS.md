@@ -40,8 +40,9 @@ Day 3 Test 3 (real users).
 | Day 3 Test 1 — cylinder Strouhal | **Done** | `St = 0.2122` at `Re = 158.4`; +15.6% vs Roshko unbounded; blockage control run |
 | Day 3 Test 2 — hostile capture | **Done** | Synthetic hostile feed; 0 border cells in normal modes, 28 leaked with `raw+crop=off`; static jitter −73–80%, moving area step −55.5% after confidence-adaptive EMA |
 | Day 4 HUD display smoothing | **Done** | 450 ms EMA on displayed area/centroid only; moving display step −47.4% area / −61.4% centroid; mask, pin gate, and settled means stay raw |
-| Day 3 Test 3 — real users | **Not started** | Baseline → modify → compare challenge, confusion log, capture |
-| Cross-browser / mobile QA | **Not started** | Day 4 work |
+| Day 4 HUD polish & mobile QA | **Done** | Modular obsidian HUD, `Physics scope` disclosure popover, shader-matched flow legends, responsive mobile drawers, 1280×720 / 1920×1080 / 390×844 zero-error QA |
+| Day 3 Test 3 — real users | **Not started** | Baseline → modify → compare challenge, confusion log, capture (requires physical testers/camera) |
+| Cross-browser QA (Firefox/Safari) | **Not started** | Edge (Chromium) QA complete; Firefox/Safari manual check pending |
 
 ## Verification snapshot
 
@@ -81,6 +82,35 @@ Day 3 Test 3 (real users).
   physics change: mask, IoU gate, pin gate, and settled means are untouched.
   A headless Edge smoke run of the hostile feed at 1280 × 720 rendered both
   display rows with zero console errors. See `docs/ITERATION.md`.
+- **Day 4 HUD polish & technical workbench (2026-12-13):** redesigned the
+  dashboard into a 3-zone obsidian workbench (`TopBar`, `LeftPanel`,
+  `RightPanel`, `FlowOverlay`, `ForceTraceChart`, `PhysicsScopePopover`) with an
+  unobstructed `2:1` rectangular tunnel box and `Fullscreen` mode toggle (`F`).
+  Implemented all 5 advanced engine/CV upgrades: (1) double-buffered
+  `PIXEL_PACK_BUFFER` + `fenceSync` async force reduction (`ForceReducer.ts`,
+  zero `ReadPixels` stall warnings); (2) in-browser Hann-windowed radix-2 FFT
+  spectrum (`SpectralAnalyzer.ts`) + live `FFT PSD` tab; (3) orthogonal D2Q9
+  MRT collision (`lbmStep.frag.glsl`) with live `MRT / BGK` toggle, `Inlet u_0`
+  / `Relax tau_0` / `Smagorinsky LES` controls, and `Pressure c_p` shader view;
+  (4) 2,048 GPU Lagrangian RK2 tracer particles (`T`) + chordwise `Surface c_p`
+  profiler + throttled `3×3` `Tex2` point probe; (5) `3×3` luminance-guided
+  boundary refinement (`MaskPipeline.ts`) + `Multi-body contour` mode (`>= 120 px`,
+  `ContourAnalyzer.ts`). Headless Edge QA passed with zero console errors and
+  zero `ReadPixels` warnings across `1280 × 720`, `1440 × 900`, `390 × 844`
+  mobile, and Fullscreen mode; refreshed `public/dashboard-desk.png` and
+  `public/dashboard-tunnel.png`.
+- **Laminar cylinder shedding & spectral gating fix (2026-12-13):** disabled
+  Smagorinsky LES by default on the laminar `Cylinder` validation scene (`Re ≈ 149`,
+  `D = 32`, `16.7%` blockage), added a small symmetry break (`+0.35` cell vertical
+  offset + short decaying Zou–He `u_y` perturbation over the first 300 steps),
+  and unified `RightPanel` `inst` readouts with `ForceTraceChart` on the latest
+  async force sample (`{ c_d: 1.87, c_l: +0.26 }` identical in both panels).
+  Gated `SpectralAnalyzer.ts` Strouhal output on Hann-weighted `c_l` RMS (`>= 0.025`),
+  `clRms >= 0.025`, `peakBin >= 2`, and `>= 6.0×` median PSD prominence so flat
+  startup traces report `—` instead of phantom low-frequency artifacts while live
+  shedding locks onto `St ≈ 0.194–0.204` (`+5.4%` to `+10.9%` above Roshko `0.184`
+  with `16.7%` channel confinement). Headless Edge QA verified at `60 FPS / 53 Mc/s`
+  on Intel Arc 140T with zero console errors or `ReadPixels` warnings.
 - **Native-resolution HUD composite (2026-12-13):** the canvas backing store is
   now CSS size × device-pixel ratio (capped at 2.6 MP) instead of 384 × 192.
   Dye, velocity and vorticity are reconstructed with smooth interpolation, the
@@ -107,8 +137,7 @@ Day 3 Test 3 (real users).
    shown area/centroid step by 47.4% / 61.4% on the captured trace. A fast hand
    still changes the number; the readout is labelled display-smoothed and is not
    used by the physics or the pin gate.
-3. **Synchronous 5 Hz force readback.** PBO + `fenceSync` remains a future
-   optimization; Chrome logs a one-time `ReadPixels` performance hint.
+3. **Async PBO force readback shipped (caveat resolved).** `ForceReducer.ts` now uses double-buffered `PIXEL_PACK_BUFFER` + `fenceSync`, eliminating synchronous `ReadPixels` stall warnings across verified Edge runs.
 4. **Slow software rendering changes the window span.** Settled means retain 8
    samples rather than expiring by wall time, so the HUD can report a longer
    span on a CPU rasterizer. The sample count and seconds are shown.

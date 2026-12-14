@@ -7,6 +7,7 @@ import type { SafeZone } from '../engine/presets';
  * keeps centroid/frontal-height values consistent with the solver.
  */
 export const MIN_COMPONENT_PX = 40;
+export const MIN_MULTI_COMPONENT_PX = 120;
 
 export interface ContourResult {
   /** Largest kept component, lattice orientation. */
@@ -48,8 +49,11 @@ export class ContourAnalyzer {
     this.previous.fill(0);
   }
 
-  /** Returns the largest component (>= 40 px) plus motion/geometry stats. */
-  analyze(binary: Uint8Array, filterComponents = true): ContourResult {
+  /**
+   * Returns the largest component (>= 40 px) — or all components >= 120 px when
+   * `multiElement` is enabled — plus motion/geometry stats.
+   */
+  analyze(binary: Uint8Array, filterComponents = true, multiElement = false): ContourResult {
     const { width, height } = this.grid;
     const total = width * height;
     if (binary.length !== total) {
@@ -64,6 +68,7 @@ export class ContourAnalyzer {
     let largestArea = 0;
     let componentCount = 0;
     let totalSolid = 0;
+    const multiLabels = multiElement ? new Set<number>() : null;
 
     for (let seed = 0; seed < total; seed += 1) {
       if (binary[seed] === 0 || this.labels[seed] !== 0) continue;
@@ -119,10 +124,17 @@ export class ContourAnalyzer {
           largestArea = size;
           largestLabel = label;
         }
+        if (multiLabels && size >= MIN_MULTI_COMPONENT_PX) {
+          multiLabels.add(label);
+        }
       }
     }
 
-    const hasForeground = filterComponents ? largestLabel !== 0 : totalSolid > 0;
+    const hasForeground = filterComponents
+      ? multiLabels
+        ? multiLabels.size > 0 || largestLabel !== 0
+        : largestLabel !== 0
+      : totalSolid > 0;
     if (!hasForeground) {
       const delta = this.iouDelta();
       const stats: MaskStats = {
@@ -147,8 +159,11 @@ export class ContourAnalyzer {
     let touchesBorder = false;
 
     for (let cell = 0; cell < total; cell += 1) {
+      const lbl = this.labels[cell];
       const included = filterComponents
-        ? this.labels[cell] === largestLabel
+        ? multiLabels && multiLabels.size > 0
+          ? multiLabels.has(lbl)
+          : lbl === largestLabel
         : binary[cell] !== 0;
       if (!included) continue;
       this.kept[cell] = 1;

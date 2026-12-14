@@ -1,11 +1,11 @@
 import type { Config } from 'tailwindcss';
 
 /**
- * Palette sampled from the Aervexel logo (`media/aervexel-logo-dark-small.png`):
- * deep blue #0F4C81 on a #0F1724 ground. `cyan` is remapped to the brand blue
- * so every accent in the UI (and the range inputs via `accent-cyan-400`)
- * inherits it without per-component overrides. `slate` is remapped to a
- * blue-biased neutral so panels and borders sit in the same family as the logo.
+ * Aervexel Dashboard & UI Design System:
+ * Deep viewport #05070B, panel #0A0F18, surfaces #101724 / #162033,
+ * crisp #F1F5F9 primary ink, #94A3B8 secondary labels, #64748B muted text,
+ * #2563EB / #3B82F6 cobalt accent, #10B981 settled, #F59E0B warn, #EF4444 danger,
+ * and IBM Plex Sans / IBM Plex Mono typography.
  */
 const config: Config = {
   content: [
@@ -15,46 +15,52 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        tunnel: {
-          bg: '#0f1724',
-          panel: '#0b1728',
-          line: '#22374f',
-          rim: '#4e9dda',
+        viewport: '#05070B',
+        panel: '#0A0F18',
+        surface: {
+          DEFAULT: '#101724',
+          solid: '#101724',
+          elevated: '#162033',
+          control: '#101724',
+          hover: '#162033',
         },
-        cyan: {
-          50: '#edf5fc',
-          100: '#d8eaf8',
-          200: '#b3d5f0',
-          300: '#85bce7',
-          400: '#4e9dda',
-          500: '#2e81c2',
-          600: '#1e67a4',
-          700: '#0f4c81',
-          800: '#0c3d68',
-          900: '#0a3054',
-          950: '#061f37',
+        line: {
+          subtle: '#1B2538',
+          DEFAULT: '#26344D',
+          strong: '#3B4F73',
         },
-        slate: {
-          50: '#f4f7fc',
-          100: '#e8eff8',
-          200: '#cddbec',
-          300: '#a9bed8',
-          400: '#8199b7',
-          500: '#637e9e',
-          600: '#4c6684',
-          700: '#3a5170',
-          800: '#22374f',
-          900: '#14263c',
-          950: '#0b1728',
+        ink: {
+          primary: '#F1F5F9',
+          secondary: '#94A3B8',
+          muted: '#64748B',
+        },
+        accent: {
+          cobalt: '#2563EB',
+          'cobalt-hi': '#3B82F6',
+        },
+        status: {
+          settled: '#10B981',
+          warn: '#F59E0B',
+          danger: '#EF4444',
         },
       },
       fontFamily: {
+        display: [
+          '"IBM Plex Sans"',
+          'system-ui',
+          '-apple-system',
+          'sans-serif',
+        ],
+        sans: [
+          '"IBM Plex Sans"',
+          'system-ui',
+          '-apple-system',
+          'sans-serif',
+        ],
         mono: [
-          '"JetBrains Mono"',
+          '"IBM Plex Mono"',
           'ui-monospace',
           'SFMono-Regular',
-          'Menlo',
-          'Consolas',
           'monospace',
         ],
       },

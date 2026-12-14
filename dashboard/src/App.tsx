@@ -4,11 +4,27 @@ import {
   useRef,
   useState,
   type ChangeEvent,
+  type DragEvent as ReactDragEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
+import { FlowOverlay } from './components/FlowOverlay';
+import { ForceTraceChart, type AnalysisTab } from './components/ForceTraceChart';
+import { Icon } from './components/Icons';
+import { LeftPanel, type LabPresetId } from './components/LeftPanel';
+import { RightPanel } from './components/RightPanel';
+import { TopBar, type StatusInfo } from './components/TopBar';
+import { Workspace3D } from './components3d/Workspace3D';
 import { bootGlContext, type GlCapabilities } from './engine/glContext';
-import { LbmEngine } from './engine/LbmEngine';
-import { safeZoneFor } from './engine/presets';
+import { WebGL2MrtBackend } from './engine/LbmEngine';
+import type { ISolverBackend, WebGpuSupportInfo } from './engine/SolverBackend';
+import { probeWebGpuSupport, WebGpuLbmBackend } from './engine/WebGpuLbmBackend';
+import {
+  buildPolygonGeometry,
+  parseAirfoilDat,
+  parseSvgContour,
+  type Point2D,
+} from './engine/geometryImport';
+import { safeZoneFor, type BodyPlacement } from './engine/presets';
 import { MaskPipeline } from './vision/MaskPipeline';
 import {
   smoothSilhouette,
@@ -27,13 +43,19 @@ import {
   PHYSICS,
   type BaselineA,
   type EngineSnapshot,
+  type FlowProbe,
   type ForceTrace,
   type GridPresetId,
+  type LesMode,
   type MaskMode,
+  type SolverBackendKind,
+  type SweepPoint,
   type ViewMode,
   type VisionTrace,
   type VisionTraceSample,
+  type WallMode,
 } from './types/simulation';
+import type { TunnelMode } from './types/simulation3d';
 
 declare global {
   interface Window {
@@ -49,14 +71,24 @@ declare global {
   }
 }
 
-type SceneId = 'cylinder' | 'plate' | 'desk' | 'webcam' | 'draw';
+type SceneId = 'cylinder' | 'airfoil' | 'plate' | 'desk' | 'webcam' | 'draw';
 type VisionSceneId = 'desk' | 'webcam';
 
 interface UrlOptions {
+  readonly tunnelMode: TunnelMode;
   readonly scene: SceneId;
   readonly grid: GridPresetId;
   readonly view: ViewMode;
-  readonly smagorinsky: boolean;
+  readonly lesMode: LesMode;
+  readonly wallMode: WallMode;
+  readonly backend: SolverBackendKind;
+  readonly smagorinskyExplicit: boolean;
+  readonly smagorinskyCs: number;
+  readonly inletSpeed: number;
+  readonly tau0: number;
+  readonly nacaCode: string;
+  readonly plateAngle: number;
+  readonly labPreset: LabPresetId | null;
   readonly substeps: number | null;
   readonly rawMask: boolean;
   readonly clip: string | null;
@@ -69,27 +101,124 @@ interface UrlOptions {
   readonly crop: boolean;
   /** Debug-only cylinder diameter override for the Day 3 blockage control. */
   readonly cylinderDiameter: number | null;
+  readonly bodyPlacement: BodyPlacement | null;
 }
 
 function readUrlOptions(): UrlOptions {
   const params = new URLSearchParams(window.location.search);
+  const tunnelMode: TunnelMode = params.get('mode') === '3d' ? '3d' : '2d';
+  const presetParam = params.get('preset') as LabPresetId | null;
+  const presetDefaults: {
+    scene?: SceneId;
+    d?: number;
+    u0?: number;
+    tau?: number;
+    naca?: string;
+    aoa?: number;
+    les?: LesMode;
+  } =
+    presetParam === 're-30'
+      ? { scene: 'cylinder', d: 24, u0: 0.05, tau: 0.615, les: 'auto' }
+      : presetParam === 're-100'
+        ? { scene: 'cylinder', d: 18, u0: 0.055, tau: 0.528, les: 'auto' }
+        : presetParam === 're-150'
+          ? { scene: 'cylinder', d: 32, u0: 0.08, tau: 0.55, les: 'auto' }
+          : presetParam === 'blockage-high'
+            ? { scene: 'cylinder', d: 44, u0: 0.07, tau: 0.545, les: 'auto' }
+            : presetParam === 'naca-stall'
+              ? { scene: 'airfoil', naca: '2412', aoa: 14, u0: 0.08, tau: 0.54, les: 'auto' }
+              : presetParam === 'bluff-vs-foil'
+                ? { scene: 'airfoil', naca: '0012', aoa: 0, u0: 0.08, tau: 0.54, les: 'auto' }
+                : {};
+
   const sceneParam = params.get('scene');
-  let scene: SceneId = 'desk';
+  let scene: SceneId = presetDefaults.scene ?? 'desk';
   if (sceneParam === 'cylinder') scene = 'cylinder';
+  else if (sceneParam === 'airfoil') scene = 'airfoil';
   else if (sceneParam === 'plate') scene = 'plate';
   else if (sceneParam === 'webcam') scene = 'webcam';
   else if (sceneParam === 'draw' || sceneParam === 'empty') scene = 'draw';
   else if (sceneParam === 'desk') scene = 'desk';
 
-  const grid: GridPresetId = params.get('grid') === 'fast' ? 'fast' : 'standard';
-  const view: ViewMode = params.get('view') === 'velocity' ? 'velocity-wake' : 'smoke-vorticity';
-  const smagorinsky = params.get('smag') !== '0';
-  const subRaw = Number(params.get('sub'));
+  const gridParam = params.get('grid');
+  const grid: GridPresetId =
+    gridParam === 'fast'
+      ? 'fast'
+      : gridParam === 'fine'
+        ? 'fine'
+        : gridParam === 'ultra'
+          ? 'ultra'
+          : 'standard';
+  const backendParam = params.get('backend');
+  const backend: SolverBackendKind = backendParam === 'webgpu' ? 'webgpu-compute' : 'webgl2-mrt';
+  const wallParam = params.get('wall');
+  const wallMode: WallMode = wallParam === 'bb' || wallParam === 'halfway' ? 'halfway-bb' : 'curved-ibb';
+  const viewParam = params.get('view');
+  const view: ViewMode =
+    viewParam === 'velocity'
+      ? 'velocity-wake'
+      : viewParam === 'pressure'
+        ? 'pressure-cp'
+        : 'smoke-vorticity';
+  const lesParam = params.get('les');
+  const smagParam = params.get('smag');
+  const smagorinskyExplicit =
+    lesParam === 'auto' || lesParam === 'on' || lesParam === 'off' || smagParam === '0' || smagParam === '1';
+  const lesMode: LesMode =
+    lesParam === 'on'
+      ? 'on'
+      : lesParam === 'off'
+        ? 'off'
+        : lesParam === 'auto'
+          ? 'auto'
+          : smagParam === '1'
+            ? 'on'
+            : smagParam === '0'
+              ? 'off'
+              : (presetDefaults.les ?? 'auto');
+
+  const csRaw = params.get('cs') !== null ? Number(params.get('cs')) : NaN;
+  const smagorinskyCs =
+    Number.isFinite(csRaw) && csRaw >= 0.08 && csRaw <= 0.24 ? csRaw : PHYSICS.smagorinskyCs;
+
+  const u0Param = params.get('u0');
+  const u0Raw = u0Param !== null ? Number(u0Param) : NaN;
+  const inletSpeed =
+    Number.isFinite(u0Raw) && u0Raw >= 0.0 && u0Raw <= 0.11
+      ? u0Raw
+      : (presetDefaults.u0 ?? PHYSICS.inletSpeed);
+
+  const tauParam = params.get('tau');
+  const tauRaw = tauParam !== null ? Number(tauParam) : NaN;
+  const tau0 =
+    Number.isFinite(tauRaw) && tauRaw >= PHYSICS.tauFloor && tauRaw <= 0.85
+      ? tauRaw
+      : (presetDefaults.tau ?? PHYSICS.baseTau0);
+
+  const aoaParam = params.get('aoa');
+  const aoaRaw = aoaParam !== null ? Number(aoaParam) : NaN;
+  const plateAngle =
+    Number.isFinite(aoaRaw) && aoaRaw >= -20 && aoaRaw <= 25
+      ? Math.round(aoaRaw)
+      : (presetDefaults.aoa ?? (scene === 'airfoil' ? 6 : 12));
+
+  const nacaRaw = params.get('naca');
+  const nacaCode = nacaRaw && /^[0-9]{4}$/.test(nacaRaw) ? nacaRaw : (presetDefaults.naca ?? '2412');
+
+  const subRaw = params.get('sub') !== null ? Number(params.get('sub')) : NaN;
   const substeps =
-    Number.isFinite(subRaw) && subRaw >= 1 && subRaw <= 12 ? Math.round(subRaw) : null;
-  const dRaw = Number(params.get('d'));
+    Number.isFinite(subRaw) && subRaw >= 1 && subRaw <= 16 ? Math.round(subRaw) : null;
+  const dRaw = params.get('d') !== null ? Number(params.get('d')) : NaN;
   const cylinderDiameter =
-    Number.isFinite(dRaw) && dRaw >= 8 && dRaw <= 96 ? Math.round(dRaw) : null;
+    Number.isFinite(dRaw) && dRaw >= 8 && dRaw <= 96 ? Math.round(dRaw) : (presetDefaults.d ?? null);
+
+  const cxParam = params.get('cx');
+  const cyParam = params.get('cy');
+  const cxRaw = cxParam !== null ? Number(cxParam) : NaN;
+  const cyRaw = cyParam !== null ? Number(cyParam) : NaN;
+  const bodyPlacement =
+    Number.isFinite(cxRaw) && Number.isFinite(cyRaw) ? { cx: cxRaw, cy: cyRaw } : null;
+
   const traceFlags = new Set(
     (params.get('trace') ?? '')
       .split(',')
@@ -97,10 +226,20 @@ function readUrlOptions(): UrlOptions {
       .filter(Boolean),
   );
   return {
+    tunnelMode,
     scene,
     grid,
     view,
-    smagorinsky,
+    lesMode,
+    wallMode,
+    backend,
+    smagorinskyExplicit,
+    smagorinskyCs,
+    inletSpeed,
+    tau0,
+    nacaCode,
+    plateAngle,
+    labPreset: presetParam,
     substeps,
     rawMask: params.get('mask') === 'raw',
     clip: params.get('clip'),
@@ -114,14 +253,16 @@ function readUrlOptions(): UrlOptions {
     visionTrace: traceFlags.has('vision'),
     crop: params.get('crop') !== 'off',
     cylinderDiameter,
+    bodyPlacement,
   };
 }
 
 const URL_OPTIONS = readUrlOptions();
 
 const SCENES: readonly { readonly id: SceneId; readonly label: string; readonly hint: string }[] = [
-  { id: 'cylinder', label: 'Cylinder', hint: 'D = 32 validation body' },
-  { id: 'plate', label: 'Plate 12°', hint: 'Angled card section' },
+  { id: 'cylinder', label: 'Cylinder', hint: '2D circular cylinder validation body' },
+  { id: 'airfoil', label: 'NACA Airfoil', hint: 'Parametric 4-digit cambered airfoil' },
+  { id: 'plate', label: 'Plate', hint: 'Thin sharp-edge flat plate' },
   {
     id: 'desk',
     label: 'Desk Feed',
@@ -135,10 +276,33 @@ function isVisionScene(scene: SceneId): scene is VisionSceneId {
   return scene === 'desk' || scene === 'webcam';
 }
 
-function applyScene(engine: LbmEngine, scene: SceneId): void {
-  if (scene === 'cylinder') engine.loadCylinder(URL_OPTIONS.cylinderDiameter ?? undefined);
-  else if (scene === 'plate') engine.loadPlate(12);
-  else if (scene === 'draw') engine.clearMask();
+function isDraggableBodyScene(scene: SceneId): boolean {
+  return scene === 'cylinder' || scene === 'airfoil' || scene === 'plate';
+}
+
+function applyScene(
+  engine: ISolverBackend,
+  scene: SceneId,
+  cylinderD?: number,
+  plateDeg = 12,
+  nacaCode = '2412',
+  placement?: BodyPlacement | null,
+  customPolygon?: readonly Point2D[] | null,
+): void {
+  if (customPolygon && scene === 'airfoil') {
+    const geom = buildPolygonGeometry(engine.getGrid(), customPolygon, plateDeg, undefined, placement ?? undefined);
+    engine.setMask(geom.mask, { ibb: geom.ibb });
+    return;
+  }
+  if (scene === 'cylinder') {
+    engine.loadCylinder(cylinderD ?? URL_OPTIONS.cylinderDiameter ?? undefined, placement ?? undefined);
+  } else if (scene === 'airfoil') {
+    engine.loadAirfoil(nacaCode, plateDeg, placement ?? undefined);
+  } else if (scene === 'plate') {
+    engine.loadPlate(plateDeg, placement ?? undefined);
+  } else if (scene === 'draw') {
+    engine.clearMask();
+  }
 }
 
 type BootState =
@@ -160,238 +324,80 @@ function formatDeltaPct(value: number | null): string {
   return '0%';
 }
 
-type IconName =
-  | 'sliders'
-  | 'x'
-  | 'gauge'
-  | 'location'
-  | 'camera'
-  | 'check'
-  | 'plus'
-  | 'snowflake'
-  | 'pin'
-  | 'refresh'
-  | 'pause'
-  | 'play'
-  | 'grid'
-  | 'eye'
-  | 'target'
-  | 'brush'
-  | 'chevron'
-  | 'alert'
-  | 'layers'
-  | 'wave';
-
-function Icon({ name, className = 'h-4 w-4' }: { readonly name: IconName; readonly className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      className={className}
-      aria-hidden="true"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.6}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      {name === 'sliders' ? (
-        <>
-          <path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h10M18 18h2" />
-          <circle cx="16" cy="6" r="2" />
-          <circle cx="10" cy="12" r="2" />
-          <circle cx="16" cy="18" r="2" />
-        </>
-      ) : null}
-      {name === 'x' ? <path d="M6 6l12 12M18 6L6 18" /> : null}
-      {name === 'gauge' ? (
-        <>
-          <path d="M4 15a8 8 0 1 1 16 0" />
-          <path d="M12 15l3.5-3.5" />
-          <circle cx="12" cy="15" r="1.2" />
-        </>
-      ) : null}
-      {name === 'location' ? (
-        <>
-          <path d="M12 21s6-5.2 6-10a6 6 0 1 0-12 0c0 4.8 6 10 6 10z" />
-          <circle cx="12" cy="11" r="2.2" />
-        </>
-      ) : null}
-      {name === 'camera' ? (
-        <>
-          <path d="M4 8h3l1.5-2h7L17 8h3v10H4z" />
-          <circle cx="12" cy="13" r="3" />
-        </>
-      ) : null}
-      {name === 'check' ? <path d="M5 12.5l4 4L19 7" /> : null}
-      {name === 'plus' ? <path d="M12 5v14M5 12h14" /> : null}
-      {name === 'snowflake' ? (
-        <>
-          <path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9" />
-          <path d="M9.5 4.5L12 6l2.5-1.5M9.5 19.5L12 18l2.5 1.5" />
-        </>
-      ) : null}
-      {name === 'pin' ? (
-        <>
-          <path d="M9 3h6l-1 5 3 3v2H7v-2l3-3-1-5z" />
-          <path d="M12 13v8" />
-        </>
-      ) : null}
-      {name === 'refresh' ? (
-        <>
-          <path d="M20 11a8 8 0 1 0-2.3 6.3" />
-          <path d="M20 4v7h-7" />
-        </>
-      ) : null}
-      {name === 'pause' ? <path d="M9 5v14M15 5v14" /> : null}
-      {name === 'play' ? <path d="M8 5l11 7-11 7z" /> : null}
-      {name === 'grid' ? (
-        <path d="M4 4h16v16H4zM4 9.3h16M4 14.7h16M9.3 4v16M14.7 4v16" />
-      ) : null}
-      {name === 'eye' ? (
-        <>
-          <path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z" />
-          <circle cx="12" cy="12" r="2.5" />
-        </>
-      ) : null}
-      {name === 'target' ? (
-        <>
-          <circle cx="12" cy="12" r="8" />
-          <circle cx="12" cy="12" r="3.5" />
-          <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
-        </>
-      ) : null}
-      {name === 'brush' ? (
-        <>
-          <path d="M4 20l4-1 10-10-3-3L5 16z" />
-          <path d="M14 6l3 3" />
-        </>
-      ) : null}
-      {name === 'chevron' ? <path d="M6 9l6 6 6-6" /> : null}
-      {name === 'alert' ? (
-        <>
-          <circle cx="12" cy="12" r="9" />
-          <path d="M12 8v5M12 16h.01" />
-        </>
-      ) : null}
-      {name === 'layers' ? (
-        <>
-          <path d="M12 3l9 5-9 5-9-5z" />
-          <path d="M3 13l9 5 9-5" />
-        </>
-      ) : null}
-      {name === 'wave' ? <path d="M3 12c2-4 4-4 6 0s4 4 6 0 4-4 6 0" /> : null}
-    </svg>
-  );
-}
-
-function DockTile({
-  icon,
-  label,
-  meta,
-  active = false,
-  disabled = false,
-  title,
-  onClick,
-}: {
-  readonly icon: IconName;
-  readonly label: string;
-  readonly meta: string;
-  readonly active?: boolean;
-  readonly disabled?: boolean;
-  readonly title?: string;
-  readonly onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      title={title}
-      className={`flex min-w-0 items-center gap-2 rounded-xl border px-2 py-1.5 text-left transition ${
-        active
-          ? 'border-cyan-400/40 bg-cyan-400/10'
-          : 'border-white/[0.07] bg-white/[0.02] hover:border-white/15 hover:bg-white/[0.05]'
-      } ${disabled ? 'cursor-not-allowed opacity-40' : ''}`}
-    >
-      <span
-        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
-          active ? 'bg-cyan-400/15 text-cyan-200' : 'bg-white/[0.04] text-slate-400'
-        }`}
-      >
-        <Icon name={icon} className="h-3.5 w-3.5" />
-      </span>
-      <span className="min-w-0">
-        <span className="block truncate text-[10px] font-medium text-slate-200">{label}</span>
-        <span className="block truncate font-mono text-[8px] uppercase tracking-[0.12em] text-slate-500">
-          {meta}
-        </span>
-      </span>
-    </button>
-  );
-}
-
-function PresetCard({
-  label,
-  detail,
-  active,
-  onClick,
-}: {
-  readonly label: string;
-  readonly detail: string;
-  readonly active: boolean;
-  readonly onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`relative overflow-hidden rounded-xl border p-2.5 text-left transition ${
-        active
-          ? 'border-cyan-400/50 bg-cyan-400/[0.08]'
-          : 'border-white/[0.08] bg-[#0a1424]/70 hover:border-white/20'
-      }`}
-    >
-      <span className="flex items-center justify-between gap-2">
-        <span className={`text-[11px] font-medium ${active ? 'text-slate-100' : 'text-slate-300'}`}>
-          {label}
-        </span>
-        <span
-          className={`flex h-3 w-3 items-center justify-center rounded-full border ${
-            active ? 'border-cyan-300' : 'border-slate-600'
-          }`}
-        >
-          {active ? <span className="h-1.5 w-1.5 rounded-full bg-cyan-300" /> : null}
-        </span>
-      </span>
-      <span className="mt-0.5 block font-mono text-[9px] text-slate-500">{detail}</span>
-      <span className="mt-2 block h-0.5 overflow-hidden rounded-full bg-white/[0.06]">
-        <span
-          className={`block h-full rounded-full ${
-            active ? 'w-full bg-gradient-to-r from-cyan-400/70 to-blue-400/70' : 'w-1/3 bg-slate-600/70'
-          }`}
-        />
-      </span>
-    </button>
-  );
-}
-
 export default function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const tunnelBoxRef = useRef<HTMLDivElement | null>(null);
   const pipRef = useRef<HTMLCanvasElement | null>(null);
-  const engineRef = useRef<LbmEngine | null>(null);
+  const engineRef = useRef<ISolverBackend | null>(null);
   const pipelineRef = useRef<MaskPipeline | null>(null);
   const drawingRef = useRef(false);
   const eraseRef = useRef(false);
   const frozenRef = useRef(false);
   const clipObjectUrlRef = useRef<string | null>(null);
   const clipInputRef = useRef<HTMLInputElement | null>(null);
+  const geomInputRef = useRef<HTMLInputElement | null>(null);
+  const customPolygonRef = useRef<Point2D[] | null>(null);
   const smoothedSilhouetteRef = useRef<SmoothedSilhouette | null>(null);
   const lastSilhouetteAtRef = useRef(0);
+  const lastProbeAtRef = useRef(0);
+  const bodyPlacementRef = useRef<BodyPlacement | null>(URL_OPTIONS.bodyPlacement);
+  const sweepPlanRef = useRef<{
+    readonly kind: 'airfoil-polar' | 're-sweep';
+    readonly values: readonly number[];
+    index: number;
+    pointStartedAt: number;
+  } | null>(null);
+  const dragBodyRef = useRef<{
+    readonly mode: 'move' | 'rotate';
+    readonly offsetX: number;
+    readonly offsetY: number;
+    readonly startClientY: number;
+    readonly startAngle: number;
+  } | null>(null);
+  const lastDragUploadAtRef = useRef(0);
 
   const [boot, setBoot] = useState<BootState>({ status: 'probing' });
+  const [tunnelMode, setTunnelMode] = useState<TunnelMode>(URL_OPTIONS.tunnelMode);
+  const [flushNonce3D, setFlushNonce3D] = useState(0);
+  const [sync3DTopBar, setSync3DTopBar] = useState<{
+    readonly status: StatusInfo;
+    readonly fps: number | null;
+    readonly mcellsPerSec: number | null;
+  }>({
+    status: {
+      label: 'Initializing WebGPU…',
+      toneClass: 'text-[var(--accent-cobalt-hi)]',
+      dotClass: 'bg-[var(--accent-cobalt-hi)]',
+    },
+    fps: null,
+    mcellsPerSec: null,
+  });
+  const [backendKind, setBackendKind] = useState<SolverBackendKind>(URL_OPTIONS.backend);
+  const [webGpuInfo, setWebGpuInfo] = useState<WebGpuSupportInfo | null>(null);
   const [snapshot, setSnapshot] = useState<EngineSnapshot | null>(null);
+  const [probe, setProbe] = useState<FlowProbe | null>(null);
+  const [hoveringBody, setHoveringBody] = useState(false);
   const [displaySilhouette, setDisplaySilhouette] = useState<SmoothedSilhouette | null>(null);
   const [scene, setScene] = useState<SceneId>(URL_OPTIONS.scene);
+  const [activeLabPreset, setActiveLabPreset] = useState<LabPresetId | null>(URL_OPTIONS.labPreset);
+  const [nacaCode, setNacaCode] = useState<string>(URL_OPTIONS.nacaCode);
+  const [plateAngle, setPlateAngle] = useState(URL_OPTIONS.plateAngle);
+  const [cylinderDiameter, setCylinderDiameter] = useState(URL_OPTIONS.cylinderDiameter ?? 32);
+  const [inletSpeed, setInletSpeed] = useState<number>(URL_OPTIONS.inletSpeed);
+  const [tau0, setTau0] = useState<number>(URL_OPTIONS.tau0);
+  const [lesMode, setLesMode] = useState<LesMode>(URL_OPTIONS.lesMode);
+  const [wallMode, setWallMode] = useState<WallMode>(URL_OPTIONS.wallMode);
+  const [smagorinskyCs, setSmagorinskyCs] = useState<number>(URL_OPTIONS.smagorinskyCs);
+  const [mrtEnabled, setMrtEnabled] = useState(true);
+  const [particlesEnabled, setParticlesEnabled] = useState(false);
+  const [wakeRakeEnabled, setWakeRakeEnabled] = useState(false);
+  const [wakeRakeXNorm, setWakeRakeXNorm] = useState(0.55);
+  const [sweepKind, setSweepKind] = useState<'airfoil-polar' | 're-sweep' | null>(null);
+  const [lastSweepKind, setLastSweepKind] = useState<'airfoil-polar' | 're-sweep' | null>(null);
+  const [sweepPoints, setSweepPoints] = useState<SweepPoint[]>([]);
+  const [sweepProgressLabel, setSweepProgressLabel] = useState<string | null>(null);
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [analysisTab, setAnalysisTab] = useState<AnalysisTab>('trace');
   const [gridId, setGridId] = useState<GridPresetId>(URL_OPTIONS.grid);
   const [viewMode, setViewMode] = useState<ViewMode>(URL_OPTIONS.view);
   const [paused, setPaused] = useState(false);
@@ -402,13 +408,16 @@ export default function App() {
   const [baseline, setBaseline] = useState<BaselineA | null>(null);
   const [baselineNote, setBaselineNote] = useState<string | null>(null);
   const [trimBrush, setTrimBrush] = useState(6);
-  const [leftOpen, setLeftOpen] = useState(true);
-  const [rightOpen, setRightOpen] = useState(true);
+  const [leftOpen, setLeftOpen] = useState(false);
+  const [rightOpen, setRightOpen] = useState(false);
+  const [scopeOpen, setScopeOpen] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
 
   const [maskMode, setMaskMode] = useState<MaskMode>('empty-desk');
   const [sensitivity, setSensitivity] = useState(60);
   const [lumaThreshold, setLumaThreshold] = useState(128);
   const [invert, setInvert] = useState(false);
+  const [multiElement, setMultiElement] = useState(false);
   const [calibrating, setCalibrating] = useState(false);
   const [calibrationProgress, setCalibrationProgress] = useState(0);
   const [clipUrl, setClipUrl] = useState<string | null>(URL_OPTIONS.clip);
@@ -421,61 +430,127 @@ export default function App() {
   } | null>(null);
 
   useEffect(() => {
+    if (tunnelMode !== '2d') return;
     const canvas = canvasRef.current;
     if (!canvas) return;
 
     const grid = GRID_PRESETS[gridId];
-    let engine: LbmEngine | null = null;
+    let engine: ISolverBackend | null = null;
+    let cancelled = false;
+    void probeWebGpuSupport().then(setWebGpuInfo);
 
-    const result = bootGlContext({ grid, canvas });
-    if (!result.ok) {
-      setBoot({ status: 'blocked', failures: result.failures });
-      return;
-    }
-
-    setBoot({ status: 'ready', caps: result.caps });
-
-    try {
-      engine = new LbmEngine({
-        gl: result.gl,
-        canvas,
-        grid,
-        smagorinskyEnabled: URL_OPTIONS.smagorinsky,
-        fixedSubsteps: URL_OPTIONS.substeps,
-        onTelemetry: setSnapshot,
-      });
-      engineRef.current = engine;
-      if (!isVisionScene(scene)) applyScene(engine, scene);
-      else engine.clearMask();
-      engine.setViewMode(viewMode);
-      engine.setBrushRadius(brush);
-      engine.setGridVisible(gridVisible);
+    const configureEngine = (active: ISolverBackend) => {
+      active.setInletSpeed(inletSpeed);
+      active.setTau0(tau0);
+      active.setSmagorinskyCs(smagorinskyCs);
+      active.setWallMode(wallMode);
+      active.setMrtEnabled(mrtEnabled);
+      active.setParticlesEnabled(particlesEnabled);
+      active.setViewMode(viewMode);
+      active.setBrushRadius(brush);
+      active.setGridVisible(gridVisible);
+      active.setSurfaceCpEnabled(analysisTab === 'surface-cp');
+      active.setWakeRake(wakeRakeEnabled, wakeRakeXNorm);
+      if (!isVisionScene(scene)) {
+        applyScene(
+          active,
+          scene,
+          cylinderDiameter,
+          plateAngle,
+          nacaCode,
+          bodyPlacementRef.current,
+          customPolygonRef.current,
+        );
+      } else {
+        active.clearMask();
+      }
       if (URL_OPTIONS.forceTrace) {
-        engine.enableForceTrace(true);
-        const traceEngine = engine;
+        active.enableForceTrace(true);
         window.__aervexelTrace = {
-          exportForceTrace: () => traceEngine.exportForceTrace(),
-          getSnapshot: () => traceEngine.getSnapshot(),
+          exportForceTrace: () => active.exportForceTrace(),
+          getSnapshot: () => active.getSnapshot(),
         };
       }
-      engine.start();
-    } catch (error) {
-      setBoot({
-        status: 'blocked',
-        failures: [error instanceof Error ? error.message : String(error)],
-      });
-    }
+      active.start();
+    };
 
     const onContextLost = (event: Event) => {
       event.preventDefault();
       setBoot({
         status: 'blocked',
-        failures: ['The WebGL2 context was lost. Reload the page to rebuild the tunnel.'],
+        failures: ['The graphics context was lost. Reload the page to rebuild the tunnel.'],
       });
     };
     canvas.addEventListener('webglcontextlost', onContextLost);
 
+    if (backendKind === 'webgpu-compute') {
+      void WebGpuLbmBackend.create({
+        canvas,
+        grid,
+        lesMode,
+        fixedSubsteps: URL_OPTIONS.substeps,
+        onTelemetry: setSnapshot,
+      })
+        .then((gpuEngine) => {
+          if (cancelled) {
+            gpuEngine.destroy();
+            return;
+          }
+          engine = gpuEngine;
+          engineRef.current = gpuEngine;
+          setBoot({
+            status: 'ready',
+            caps: {
+              vendor: 'WebGPU',
+              renderer: webGpuInfo?.adapterName ?? 'WebGPU Compute Adapter',
+              glVersion: 'WebGPU 1.0',
+              glslVersion: 'WGSL',
+              maxTextureSize: 8192,
+              maxDrawBuffers: 4,
+              maxColorAttachments: 4,
+              maxViewportDims: [8192, 8192],
+              supportsColorBufferFloat: true,
+              supportsFloatLinear: true,
+              supportsFloatBlend: true,
+            },
+          });
+          configureEngine(gpuEngine);
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setGridId((prev) => (prev === 'ultra' ? 'fine' : prev));
+            setBackendKind('webgl2-mrt');
+          }
+        });
+    } else {
+      const result = bootGlContext({ grid, canvas });
+      if (!result.ok) {
+        setBoot({ status: 'blocked', failures: result.failures });
+        return () => canvas.removeEventListener('webglcontextlost', onContextLost);
+      }
+      setBoot({ status: 'ready', caps: result.caps });
+
+      try {
+        engine = new WebGL2MrtBackend({
+          gl: result.gl,
+          canvas,
+          grid,
+          lesMode,
+          fixedSubsteps: URL_OPTIONS.substeps,
+          onTelemetry: setSnapshot,
+        });
+        engineRef.current = engine;
+        configureEngine(engine);
+      } catch (error) {
+        setBoot({
+          status: 'blocked',
+          failures: [error instanceof Error ? error.message : String(error)],
+        });
+      }
+    }
+
     return () => {
+      cancelled = true;
       canvas.removeEventListener('webglcontextlost', onContextLost);
       engine?.destroy();
       engineRef.current = null;
@@ -483,9 +558,9 @@ export default function App() {
       delete window.__aervexelVision;
       setSnapshot(null);
     };
-    // Mount-only: settings changes are pushed through the handlers below.
+    // Recreates backend only when switching WebGL2 <-> WebGPU (which remounts <canvas key={backendKind}>) or 2D <-> 3D.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [backendKind, tunnelMode]);
 
   // ------------------------------------------------ display-only silhouette
   // The mask and every pin/settle gate stay raw. This short wall-clock EMA only
@@ -513,7 +588,7 @@ export default function App() {
 
   // ------------------------------------------------------------- vision loop
   useEffect(() => {
-    if (boot.status !== 'ready') return;
+    if (tunnelMode !== '2d' || boot.status !== 'ready') return;
     const engine = engineRef.current;
     if (!engine) return;
 
@@ -550,13 +625,13 @@ export default function App() {
       const top = (grid.height - 1 - safe.maxY) * sy;
       const bottom = (grid.height - safe.minY) * sy;
 
-      ctx.fillStyle = 'rgba(8, 15, 26, 0.30)';
+      ctx.fillStyle = 'rgba(5, 7, 11, 0.45)';
       ctx.fillRect(0, 0, canvas.width, top);
       ctx.fillRect(0, bottom, canvas.width, canvas.height - bottom);
       ctx.fillRect(0, top, left, bottom - top);
       ctx.fillRect(right, top, canvas.width - right, bottom - top);
 
-      ctx.strokeStyle = 'rgba(78, 157, 218, 0.9)';
+      ctx.strokeStyle = 'rgba(59, 130, 246, 0.9)';
       ctx.lineWidth = 1;
       ctx.setLineDash([4, 3]);
       ctx.strokeRect(left + 0.5, top + 0.5, right - left - 1, bottom - top - 1);
@@ -655,6 +730,7 @@ export default function App() {
           sensitivity,
           lumaThreshold,
           invert,
+          multiElement,
           raw: URL_OPTIONS.rawMask,
           crop: URL_OPTIONS.crop,
         });
@@ -725,8 +801,9 @@ export default function App() {
       sensitivity,
       lumaThreshold,
       invert,
+      multiElement,
     });
-  }, [maskMode, sensitivity, lumaThreshold, invert]);
+  }, [maskMode, sensitivity, lumaThreshold, invert, multiElement]);
 
   useEffect(
     () => () => {
@@ -750,37 +827,161 @@ export default function App() {
     (next: SceneId) => {
       resetCaptureState();
       setVisionError(null);
+      setActiveLabPreset(null);
+      customPolygonRef.current = null;
+      bodyPlacementRef.current = null;
       setScene(next);
+      const engine = engineRef.current;
       if (next === scene && isVisionScene(next)) {
         setVisionNonce((value) => value + 1);
         return;
       }
-      const engine = engineRef.current;
       if (!engine) return;
-      if (next === 'cylinder' || next === 'plate' || next === 'draw') {
+      if (next === 'cylinder' || next === 'airfoil' || next === 'plate' || next === 'draw') {
         engine.setVideoActive(false);
-        applyScene(engine, next);
+        applyScene(engine, next, cylinderDiameter, plateAngle, nacaCode, null, null);
       } else {
         engine.clearMask();
       }
     },
-    [resetCaptureState, scene],
+    [cylinderDiameter, nacaCode, plateAngle, resetCaptureState, scene],
   );
 
   const handleGrid = useCallback(
     (next: GridPresetId) => {
       resetCaptureState();
+      bodyPlacementRef.current = null;
       setGridId(next);
       const engine = engineRef.current;
       if (!engine) return;
       engine.setGrid(GRID_PRESETS[next]);
-      // Vision pipelines are grid-sized, so rebuild them at the new resolution.
       if (isVisionScene(scene)) {
         engine.clearMask();
         setVisionNonce((value) => value + 1);
-      } else if (scene !== 'draw') applyScene(engine, scene);
+      } else if (scene !== 'draw') {
+        applyScene(
+          engine,
+          scene,
+          cylinderDiameter,
+          plateAngle,
+          nacaCode,
+          null,
+          customPolygonRef.current,
+        );
+      }
     },
-    [resetCaptureState, scene],
+    [cylinderDiameter, nacaCode, plateAngle, resetCaptureState, scene],
+  );
+
+  const handleApplyLabPreset = useCallback(
+    (preset: LabPresetId) => {
+      const engine = engineRef.current;
+      resetCaptureState();
+      setVisionError(null);
+      setActiveLabPreset(preset);
+      customPolygonRef.current = null;
+      bodyPlacementRef.current = null;
+      engine?.setVideoActive(false);
+      engine?.setPaused(false);
+      setPaused(false);
+
+      if (preset === 're-30') {
+        setScene('cylinder');
+        setGridId('standard');
+        setCylinderDiameter(24);
+        setInletSpeed(0.05);
+        setTau0(0.615);
+        setLesMode('auto');
+        if (engine) {
+          engine.setGrid(GRID_PRESETS.standard);
+          engine.setLesMode('auto');
+          engine.setInletSpeed(0.05);
+          engine.setTau0(0.615);
+          engine.loadCylinder(24);
+          engine.flush();
+        }
+      } else if (preset === 're-100') {
+        // Low-blockage Cylinder Benchmark (D/H = 9.4% <= 10%, Ma = 0.095 <= 0.10, Re = 100)
+        setScene('cylinder');
+        setGridId('standard');
+        setCylinderDiameter(18);
+        setInletSpeed(0.055);
+        setTau0(0.528);
+        setLesMode('auto');
+        if (engine) {
+          engine.setGrid(GRID_PRESETS.standard);
+          engine.setLesMode('auto');
+          engine.setInletSpeed(0.055);
+          engine.setTau0(0.528);
+          engine.loadCylinder(18);
+          engine.flush();
+        }
+      } else if (preset === 're-150') {
+        setScene('cylinder');
+        setGridId('standard');
+        setCylinderDiameter(32);
+        setInletSpeed(0.08);
+        setTau0(0.55);
+        setLesMode('auto');
+        if (engine) {
+          engine.setGrid(GRID_PRESETS.standard);
+          engine.setLesMode('auto');
+          engine.setInletSpeed(0.08);
+          engine.setTau0(0.55);
+          engine.loadCylinder(32);
+          engine.flush();
+        }
+      } else if (preset === 'blockage-high') {
+        setScene('cylinder');
+        setGridId('standard');
+        setCylinderDiameter(44);
+        setInletSpeed(0.07);
+        setTau0(0.545);
+        setLesMode('auto');
+        if (engine) {
+          engine.setGrid(GRID_PRESETS.standard);
+          engine.setLesMode('auto');
+          engine.setInletSpeed(0.07);
+          engine.setTau0(0.545);
+          engine.loadCylinder(44);
+          engine.flush();
+        }
+      } else if (preset === 'naca-stall') {
+        setScene('airfoil');
+        setGridId('standard');
+        setNacaCode('2412');
+        setPlateAngle(14);
+        setInletSpeed(0.08);
+        setTau0(0.54);
+        setLesMode('auto');
+        if (engine) {
+          engine.setGrid(GRID_PRESETS.standard);
+          engine.setLesMode('auto');
+          engine.setInletSpeed(0.08);
+          engine.setTau0(0.54);
+          engine.loadAirfoil('2412', 14);
+          engine.flush();
+        }
+      } else if (preset === 'bluff-vs-foil') {
+        setScene('airfoil');
+        setGridId('standard');
+        setNacaCode('0012');
+        setPlateAngle(0);
+        setInletSpeed(0.08);
+        setTau0(0.54);
+        setLesMode('auto');
+        setBaselineNote('Pin streamlined NACA 0012 (Space → B), then switch to Cylinder to measure drag delta.');
+        if (engine) {
+          engine.setGrid(GRID_PRESETS.standard);
+          engine.setLesMode('auto');
+          engine.setInletSpeed(0.08);
+          engine.setTau0(0.54);
+          engine.loadAirfoil('0012', 0);
+          engine.flush();
+        }
+      }
+    },
+    [resetCaptureState],
   );
 
   const handleView = useCallback((next: ViewMode) => {
@@ -841,6 +1042,37 @@ export default function App() {
     });
   }, []);
 
+  const toggleParticles = useCallback(() => {
+    setParticlesEnabled((previous) => {
+      const next = !previous;
+      engineRef.current?.setParticlesEnabled(next);
+      return next;
+    });
+  }, []);
+
+  const toggleFullscreen = useCallback(() => {
+    const box = tunnelBoxRef.current;
+    if (document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => setIsFullscreen(false));
+      return;
+    }
+    setIsFullscreen((prev) => {
+      const next = !prev;
+      if (next && box?.requestFullscreen) {
+        void box.requestFullscreen().catch(() => undefined);
+      }
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    const onFullscreenChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    return () => document.removeEventListener('fullscreenchange', onFullscreenChange);
+  }, []);
+
   const calibrate = useCallback(() => {
     const pipeline = pipelineRef.current;
     if (!pipeline) return;
@@ -861,20 +1093,23 @@ export default function App() {
     setMaskMode('silhouette');
   }, []);
 
-  const handleClipFile = useCallback((event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    resetCaptureState();
-    if (clipObjectUrlRef.current) URL.revokeObjectURL(clipObjectUrlRef.current);
-    const url = URL.createObjectURL(file);
-    clipObjectUrlRef.current = url;
-    setClipName(file.name);
-    setClipUrl(url);
-    setVisionError(null);
-    setScene('desk');
-    setVisionNonce((value) => value + 1);
-    event.target.value = '';
-  }, [resetCaptureState]);
+  const handleClipFile = useCallback(
+    (event: ChangeEvent<HTMLInputElement>) => {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      resetCaptureState();
+      if (clipObjectUrlRef.current) URL.revokeObjectURL(clipObjectUrlRef.current);
+      const url = URL.createObjectURL(file);
+      clipObjectUrlRef.current = url;
+      setClipName(file.name);
+      setClipUrl(url);
+      setVisionError(null);
+      setScene('desk');
+      setVisionNonce((value) => value + 1);
+      event.target.value = '';
+    },
+    [resetCaptureState],
+  );
 
   useEffect(() => {
     engineRef.current?.setBrushRadius(brush);
@@ -897,38 +1132,694 @@ export default function App() {
         handleView('smoke-vorticity');
       } else if (event.key === '2') {
         handleView('velocity-wake');
+      } else if (event.key === '3') {
+        handleView('pressure-cp');
       } else if (event.key === 'g' || event.key === 'G') {
         toggleGrid();
+      } else if (event.key === 't' || event.key === 'T') {
+        toggleParticles();
       } else if (event.key === 'c' || event.key === 'C') {
         calibrate();
+      } else if (event.key === 'f' || event.key === 'F') {
+        toggleFullscreen();
+      } else if (event.key === 'Escape' && !document.fullscreenElement) {
+        setIsFullscreen(false);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [calibrate, flush, handleView, pinBaseline, toggleGrid, togglePause, toggleSnap]);
+  }, [
+    calibrate,
+    flush,
+    handleView,
+    pinBaseline,
+    toggleFullscreen,
+    toggleGrid,
+    toggleParticles,
+    togglePause,
+    toggleSnap,
+  ]);
 
-  const paintFromEvent = useCallback((event: ReactPointerEvent<HTMLCanvasElement>, down: boolean) => {
-    const trimming = scene !== 'draw' && frozenRef.current;
-    if (scene !== 'draw' && !trimming) return;
-    const engine = engineRef.current;
-    if (!engine) return;
-    if (down) {
-      // Trim mode is erase-first (holding stick/fingers); Shift-drag paints
-      // solid back. Draw mode keeps its original Shift/right-click eraser.
-      eraseRef.current = trimming ? !event.shiftKey : event.shiftKey || event.button === 2;
-      drawingRef.current = true;
-      try {
-        event.currentTarget.setPointerCapture(event.pointerId);
-      } catch {
-        // Pointer capture can fail if the pointer was already released.
+  const clientToLattice = useCallback(
+    (clientX: number, clientY: number): { readonly gx: number; readonly gy: number } | null => {
+      const canvas = canvasRef.current;
+      const engine = engineRef.current;
+      if (!canvas || !engine) return null;
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return null;
+      const nx = (clientX - rect.left) / rect.width;
+      const ny = (clientY - rect.top) / rect.height;
+      if (nx < 0 || nx > 1 || ny < 0 || ny > 1) return null;
+      const grid = engine.getGrid();
+      return {
+        gx: nx * (grid.width - 1),
+        gy: (1 - ny) * (grid.height - 1),
+      };
+    },
+    [],
+  );
+
+  const isNearActiveBody = useCallback(
+    (gx: number, gy: number): boolean => {
+      const m = snapshot?.mask;
+      if (!m || m.areaPx <= 0 || !isDraggableBodyScene(scene)) return false;
+      const rx = Math.max(10, m.chordLength * 0.6);
+      const ry = Math.max(10, m.frontalHeight * 0.65);
+      return Math.abs(gx - m.centroidX) <= rx && Math.abs(gy - m.centroidY) <= ry;
+    },
+    [scene, snapshot?.mask],
+  );
+
+  const handleCanvasPointerDown = useCallback(
+    (event: ReactPointerEvent<HTMLCanvasElement>) => {
+      const engine = engineRef.current;
+      if (!engine) return;
+      const trimming = scene !== 'draw' && frozenRef.current;
+      if (scene === 'draw' || trimming) {
+        eraseRef.current = trimming ? !event.shiftKey : event.shiftKey || event.button === 2;
+        drawingRef.current = true;
+        try {
+          event.currentTarget.setPointerCapture(event.pointerId);
+        } catch {
+          // Pointer capture can fail if the pointer was already released.
+        }
+        engine.setBrushRadius(scene === 'draw' ? brush : trimBrush);
+        engine.paintAt(event.clientX, event.clientY, eraseRef.current);
+        return;
       }
+
+      if (isDraggableBodyScene(scene) && event.button === 0) {
+        const pt = clientToLattice(event.clientX, event.clientY);
+        if (pt && isNearActiveBody(pt.gx, pt.gy)) {
+          const currentCx = bodyPlacementRef.current?.cx ?? snapshot?.mask.centroidX ?? pt.gx;
+          const currentCy = bodyPlacementRef.current?.cy ?? snapshot?.mask.centroidY ?? pt.gy;
+          dragBodyRef.current = {
+            mode: event.altKey && (scene === 'plate' || scene === 'airfoil') ? 'rotate' : 'move',
+            offsetX: pt.gx - currentCx,
+            offsetY: pt.gy - currentCy,
+            startClientY: event.clientY,
+            startAngle: plateAngle,
+          };
+          try {
+            event.currentTarget.setPointerCapture(event.pointerId);
+          } catch {
+            // Pointer capture can fail if the pointer was already released.
+          }
+        }
+      }
+    },
+    [brush, clientToLattice, isNearActiveBody, plateAngle, scene, snapshot?.mask.centroidX, snapshot?.mask.centroidY, trimBrush],
+  );
+
+  const handleCanvasPointerMove = useCallback(
+    (event: ReactPointerEvent<HTMLCanvasElement>) => {
+      const engine = engineRef.current;
+      if (drawingRef.current && engine) {
+        engine.setBrushRadius(scene === 'draw' ? brush : trimBrush);
+        engine.paintAt(event.clientX, event.clientY, eraseRef.current);
+      } else if (dragBodyRef.current && engine) {
+        const now = performance.now();
+        if (now - lastDragUploadAtRef.current >= 32) {
+          lastDragUploadAtRef.current = now;
+          const drag = dragBodyRef.current;
+          if (drag.mode === 'rotate') {
+            const deltaDeg = Math.round((drag.startClientY - event.clientY) / 4);
+            const nextAngle = Math.max(-15, Math.min(25, drag.startAngle + deltaDeg));
+            setPlateAngle(nextAngle);
+            resetCaptureState();
+            applyScene(
+              engine,
+              scene,
+              cylinderDiameter,
+              nextAngle,
+              nacaCode,
+              bodyPlacementRef.current,
+              customPolygonRef.current,
+            );
+          } else {
+            const pt = clientToLattice(event.clientX, event.clientY);
+            if (pt) {
+              const nextPlacement = { cx: pt.gx - drag.offsetX, cy: pt.gy - drag.offsetY };
+              bodyPlacementRef.current = nextPlacement;
+              resetCaptureState();
+              applyScene(
+                engine,
+                scene,
+                cylinderDiameter,
+                plateAngle,
+                nacaCode,
+                nextPlacement,
+                customPolygonRef.current,
+              );
+            }
+          }
+        }
+      } else if (isDraggableBodyScene(scene) && !frozenRef.current) {
+        const pt = clientToLattice(event.clientX, event.clientY);
+        setHoveringBody(pt ? isNearActiveBody(pt.gx, pt.gy) : false);
+      } else if (hoveringBody) {
+        setHoveringBody(false);
+      }
+      handleProbeMove(event.clientX, event.clientY);
+    },
+    [
+      brush,
+      clientToLattice,
+      cylinderDiameter,
+      hoveringBody,
+      isNearActiveBody,
+      nacaCode,
+      plateAngle,
+      resetCaptureState,
+      scene,
+      trimBrush,
+    ],
+  );
+
+  const handleNacaCode = useCallback(
+    (code: string) => {
+      setNacaCode(code);
+      setActiveLabPreset(null);
+      customPolygonRef.current = null;
+      if (scene === 'airfoil') {
+        resetCaptureState();
+        engineRef.current?.loadAirfoil(code, plateAngle, bodyPlacementRef.current ?? undefined);
+      }
+    },
+    [plateAngle, resetCaptureState, scene],
+  );
+
+  const handlePlateAngle = useCallback(
+    (deg: number) => {
+      setPlateAngle(deg);
+      setActiveLabPreset(null);
+      if (scene === 'plate') {
+        resetCaptureState();
+        engineRef.current?.loadPlate(deg, bodyPlacementRef.current ?? undefined);
+      } else if (scene === 'airfoil') {
+        resetCaptureState();
+        if (customPolygonRef.current && engineRef.current) {
+          const geom = buildPolygonGeometry(
+            engineRef.current.getGrid(),
+            customPolygonRef.current,
+            deg,
+            undefined,
+            bodyPlacementRef.current ?? undefined,
+          );
+          engineRef.current.setMask(geom.mask, { ibb: geom.ibb });
+        } else {
+          engineRef.current?.loadAirfoil(nacaCode, deg, bodyPlacementRef.current ?? undefined);
+        }
+      }
+    },
+    [nacaCode, resetCaptureState, scene],
+  );
+
+  const handleCylinderDiameter = useCallback(
+    (d: number) => {
+      setCylinderDiameter(d);
+      setActiveLabPreset(null);
+      if (scene === 'cylinder') {
+        resetCaptureState();
+        engineRef.current?.loadCylinder(d, bodyPlacementRef.current ?? undefined);
+      }
+    },
+    [resetCaptureState, scene],
+  );
+
+  const handleInletSpeed = useCallback((u0: number) => {
+    setInletSpeed(u0);
+    setActiveLabPreset(null);
+    engineRef.current?.setInletSpeed(u0);
+  }, []);
+
+  const handleTau0 = useCallback((tau: number) => {
+    setTau0(tau);
+    setActiveLabPreset(null);
+    engineRef.current?.setTau0(tau);
+  }, []);
+
+  const handleCycleLesMode = useCallback(() => {
+    setLesMode((prev) => {
+      const next: LesMode = prev === 'auto' ? 'on' : prev === 'on' ? 'off' : 'auto';
+      engineRef.current?.setLesMode(next);
+      return next;
+    });
+  }, []);
+
+  const handleSmagorinskyCs = useCallback((cs: number) => {
+    setSmagorinskyCs(cs);
+    engineRef.current?.setSmagorinskyCs(cs);
+  }, []);
+
+  const handlePerturbWake = useCallback(() => {
+    engineRef.current?.perturbWake();
+  }, []);
+
+  const handleToggleMrt = useCallback(() => {
+    setMrtEnabled((prev) => {
+      const next = !prev;
+      engineRef.current?.setMrtEnabled(next);
+      return next;
+    });
+  }, []);
+
+  const handleToggleWallMode = useCallback(() => {
+    setWallMode((prev) => {
+      const next: WallMode = prev === 'curved-ibb' ? 'halfway-bb' : 'curved-ibb';
+      engineRef.current?.setWallMode(next);
+      return next;
+    });
+  }, []);
+
+  const handleToggleBackend = useCallback(() => {
+    setBackendKind((prev) => {
+      const next: SolverBackendKind = prev === 'webgpu-compute' ? 'webgl2-mrt' : 'webgpu-compute';
+      if (next === 'webgpu-compute' && webGpuInfo && !webGpuInfo.supported) {
+        return prev;
+      }
+      if (next === 'webgl2-mrt' && gridId === 'ultra') {
+        setGridId('fine');
+      }
+      return next;
+    });
+  }, [gridId, webGpuInfo]);
+
+  const handleToggleWakeRake = useCallback(() => {
+    setWakeRakeEnabled((prev) => {
+      const next = !prev;
+      engineRef.current?.setWakeRake(next, wakeRakeXNorm);
+      if (next) {
+        setAnalysisTab('wake');
+        engineRef.current?.setSurfaceCpEnabled(false);
+      }
+      return next;
+    });
+  }, [wakeRakeXNorm]);
+
+  const handleWakeRakeXChange = useCallback((xNorm: number) => {
+    const clamped = Math.max(0.35, Math.min(0.88, xNorm));
+    setWakeRakeXNorm(clamped);
+    setWakeRakeEnabled(true);
+    engineRef.current?.setWakeRake(true, clamped);
+  }, []);
+
+  const applyImportedGeometryText = useCallback(
+    (fileName: string, text: string) => {
+      const lower = fileName.toLowerCase();
+      let points: Point2D[] = [];
+      try {
+        if (lower.endsWith('.svg') || text.includes('<svg')) {
+          points = parseSvgContour(text);
+        } else {
+          points = parseAirfoilDat(text);
+        }
+      } catch (error) {
+        setVisionError(
+          `Geometry import failed: ${error instanceof Error ? error.message : String(error)}`,
+        );
+        return;
+      }
+      if (points.length < 3) {
+        setVisionError(
+          `Could not extract a closed contour from "${fileName}". Drop a Selig/Lednicer .dat airfoil or clean single-path .svg.`,
+        );
+        return;
+      }
+
+      const engine = engineRef.current;
+      resetCaptureState();
+      setVisionError(null);
+      setActiveLabPreset(null);
+      sweepPlanRef.current = null;
+      setSweepKind(null);
+      setSweepProgressLabel(null);
+      customPolygonRef.current = points;
+      bodyPlacementRef.current = null;
+      setScene('airfoil');
+      setNacaCode(fileName.replace(/\.(dat|svg|txt)$/i, '').slice(0, 12) || 'CUSTOM');
+      if (engine) {
+        engine.setVideoActive(false);
+        engine.setPaused(false);
+        setPaused(false);
+        const geom = buildPolygonGeometry(engine.getGrid(), points, plateAngle);
+        engine.setMask(geom.mask, { ibb: geom.ibb });
+        engine.flush();
+      }
+    },
+    [plateAngle, resetCaptureState],
+  );
+
+  const handleImportGeometryFile = useCallback(
+    (event: ChangeEvent<HTMLInputElement>) => {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      void file.text().then((text) => applyImportedGeometryText(file.name, text));
+      event.target.value = '';
+    },
+    [applyImportedGeometryText],
+  );
+
+  const handleCanvasDragOver = useCallback((event: ReactDragEvent<HTMLDivElement>) => {
+    if (event.dataTransfer.types.includes('Files')) {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'copy';
     }
-    if (!drawingRef.current) return;
-    engine.setBrushRadius(scene === 'draw' ? brush : trimBrush);
-    engine.paintAt(event.clientX, event.clientY, eraseRef.current);
-  }, [brush, scene, trimBrush]);
+  }, []);
+
+  const handleCanvasDrop = useCallback(
+    (event: ReactDragEvent<HTMLDivElement>) => {
+      const file = event.dataTransfer.files?.[0];
+      if (!file) return;
+      const lower = file.name.toLowerCase();
+      if (lower.endsWith('.dat') || lower.endsWith('.txt') || lower.endsWith('.svg')) {
+        event.preventDefault();
+        void file.text().then((text) => applyImportedGeometryText(file.name, text));
+      }
+    },
+    [applyImportedGeometryText],
+  );
+
+  const applySweepStep = useCallback(
+    (kind: 'airfoil-polar' | 're-sweep', value: number, idx: number, total: number) => {
+      const engine = engineRef.current;
+      if (!engine) return;
+      resetCaptureState();
+      setActiveLabPreset(null);
+      engine.setVideoActive(false);
+      engine.setPaused(false);
+      setPaused(false);
+
+      if (kind === 'airfoil-polar') {
+        setScene('airfoil');
+        setPlateAngle(value);
+        if (inletSpeed < 0.05) {
+          setInletSpeed(0.08);
+          setTau0(0.54);
+          engine.setInletSpeed(0.08);
+          engine.setTau0(0.54);
+        }
+        engine.setLesMode('auto');
+        setLesMode('auto');
+        if (customPolygonRef.current) {
+          const geom = buildPolygonGeometry(
+            engine.getGrid(),
+            customPolygonRef.current,
+            value,
+            undefined,
+            bodyPlacementRef.current ?? undefined,
+          );
+          engine.setMask(geom.mask, { ibb: geom.ibb });
+        } else {
+          engine.loadAirfoil(nacaCode, value, bodyPlacementRef.current ?? undefined);
+        }
+        engine.flush();
+        setSweepProgressLabel(`${idx + 1}/${total} (${value}°)`);
+      } else {
+        const spec =
+          value <= 30
+            ? { d: 18, u0: 0.055, tau: 0.599 }
+            : value <= 60
+              ? { d: 18, u0: 0.065, tau: 0.5585 }
+              : value <= 100
+                ? { d: 18, u0: 0.055, tau: 0.5297 }
+                : { d: 24, u0: 0.075, tau: 0.536 };
+        customPolygonRef.current = null;
+        bodyPlacementRef.current = null;
+        setScene('cylinder');
+        setCylinderDiameter(spec.d);
+        setInletSpeed(spec.u0);
+        setTau0(spec.tau);
+        setLesMode('auto');
+        engine.setLesMode('auto');
+        engine.setInletSpeed(spec.u0);
+        engine.setTau0(spec.tau);
+        engine.loadCylinder(spec.d);
+        engine.flush();
+        setSweepProgressLabel(`${idx + 1}/${total} (Re ${value})`);
+      }
+    },
+    [inletSpeed, nacaCode, resetCaptureState],
+  );
+
+  const handleStartSweep = useCallback(
+    (kind: 'airfoil-polar' | 're-sweep') => {
+      if (!engineRef.current) return;
+      const values = kind === 'airfoil-polar' ? [-4, 0, 4, 8, 12, 16] : [30, 60, 100, 150];
+      setSweepPoints([]);
+      setSweepKind(kind);
+      setLastSweepKind(kind);
+      setAnalysisTab('polar');
+      engineRef.current.setSurfaceCpEnabled(false);
+      sweepPlanRef.current = {
+        kind,
+        values,
+        index: 0,
+        pointStartedAt: Date.now(),
+      };
+      applySweepStep(kind, values[0], 0, values.length);
+    },
+    [applySweepStep],
+  );
+
+  const handleStopSweep = useCallback(() => {
+    sweepPlanRef.current = null;
+    setSweepKind(null);
+    setSweepProgressLabel(null);
+  }, []);
+
+  useEffect(() => {
+    const plan = sweepPlanRef.current;
+    if (!sweepKind || !plan || !snapshot) return;
+
+    const elapsedMs = Date.now() - plan.pointStartedAt;
+    // Wait long enough after flush() that stale telemetry from the prior step is cleared.
+    if (elapsedMs < 1500) return;
+
+    const settledReady = snapshot.settled && snapshot.convectiveTime >= 4;
+    const timedOut = elapsedMs >= 38000;
+    if (!settledReady && !timedOut) return;
+
+    const paramVal = plan.values[plan.index];
+    const cd = snapshot.settled ? snapshot.settledCd : snapshot.cd;
+    const cl = snapshot.settled ? snapshot.settledCl : snapshot.cl;
+    const point: SweepPoint = {
+      param: paramVal,
+      label: plan.kind === 'airfoil-polar' ? `${paramVal}°` : `Re ${paramVal}`,
+      reynolds: snapshot.reynolds,
+      cd,
+      cl,
+      clRms: snapshot.wakeUnsteadiness,
+      ld: Math.abs(cd) > 1e-4 ? cl / cd : 0,
+      st: snapshot.strouhal,
+      roshkoSt: plan.kind === 're-sweep' && paramVal > 47 ? 0.212 * (1 - 21.2 / paramVal) : null,
+      settled: snapshot.settled,
+    };
+
+    setSweepPoints((prev) => [...prev, point]);
+
+    const nextIdx = plan.index + 1;
+    if (nextIdx < plan.values.length) {
+      plan.index = nextIdx;
+      plan.pointStartedAt = Date.now();
+      applySweepStep(plan.kind, plan.values[nextIdx], nextIdx, plan.values.length);
+    } else {
+      sweepPlanRef.current = null;
+      setSweepKind(null);
+      setSweepProgressLabel(null);
+    }
+  }, [applySweepStep, snapshot, sweepKind]);
+
+  const handleExportSweepCsv = useCallback(() => {
+    const effectiveKind = sweepKind ?? lastSweepKind;
+    if (sweepPoints.length === 0) return;
+    const header =
+      effectiveKind === 're-sweep'
+        ? 'target_re,reynolds,cd,cl_mean,cl_rms,strouhal,roshko_st,settled'
+        : 'aoa_deg,reynolds,cd,cl_mean,cl_rms,l_over_d,settled';
+    const rows = sweepPoints.map((pt) =>
+      effectiveKind === 're-sweep'
+        ? `${pt.param},${pt.reynolds.toFixed(1)},${pt.cd.toFixed(5)},${pt.cl.toFixed(5)},${pt.clRms.toFixed(5)},${pt.st !== null ? pt.st.toFixed(5) : ''},${pt.roshkoSt !== null ? pt.roshkoSt.toFixed(5) : ''},${pt.settled}`
+        : `${pt.param},${pt.reynolds.toFixed(1)},${pt.cd.toFixed(5)},${pt.cl.toFixed(5)},${pt.clRms.toFixed(5)},${pt.ld.toFixed(4)},${pt.settled}`,
+    );
+    const blob = new Blob([[header, ...rows].join('\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `aervexel-${effectiveKind ?? 'sweep'}.csv`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }, [lastSweepKind, sweepKind, sweepPoints]);
+
+  const handleAnalysisTab = useCallback((next: AnalysisTab) => {
+    setAnalysisTab(next);
+    engineRef.current?.setSurfaceCpEnabled(next === 'surface-cp');
+  }, []);
+
+  const handleProbeMove = useCallback((clientX: number, clientY: number) => {
+    const now = performance.now();
+    if (now - lastProbeAtRef.current < 80) return;
+    lastProbeAtRef.current = now;
+    const sample = engineRef.current?.probeAt(clientX, clientY) ?? null;
+    setProbe(sample);
+  }, []);
+
+  const handleCopyLabLink = useCallback(() => {
+    const params = new URLSearchParams();
+    params.set('scene', scene);
+    params.set('grid', gridId);
+    params.set(
+      'view',
+      viewMode === 'velocity-wake'
+        ? 'velocity'
+        : viewMode === 'pressure-cp'
+          ? 'pressure'
+          : 'smoke',
+    );
+    params.set('les', lesMode);
+    params.set('wall', wallMode === 'halfway-bb' ? 'bb' : 'ibb');
+    params.set('backend', backendKind === 'webgpu-compute' ? 'webgpu' : 'webgl2');
+    params.set('cs', smagorinskyCs.toFixed(2));
+    params.set('u0', inletSpeed.toFixed(3));
+    params.set('tau', tau0.toFixed(3));
+    if (scene === 'cylinder') params.set('d', String(cylinderDiameter));
+    if (scene === 'plate' || scene === 'airfoil') params.set('aoa', String(plateAngle));
+    if (scene === 'airfoil') params.set('naca', nacaCode);
+    if (bodyPlacementRef.current?.cx !== undefined && bodyPlacementRef.current?.cy !== undefined) {
+      params.set('cx', Math.round(bodyPlacementRef.current.cx).toString());
+      params.set('cy', Math.round(bodyPlacementRef.current.cy).toString());
+    }
+    if (activeLabPreset) params.set('preset', activeLabPreset);
+    const nextUrl = `${window.location.origin}${window.location.pathname}?${params.toString()}`;
+    window.history.replaceState(null, '', `?${params.toString()}`);
+    if (navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(nextUrl).catch(() => undefined);
+    }
+    setCopiedLink(true);
+    window.setTimeout(() => setCopiedLink(false), 1800);
+  }, [
+    activeLabPreset,
+    backendKind,
+    cylinderDiameter,
+    gridId,
+    inletSpeed,
+    lesMode,
+    nacaCode,
+    plateAngle,
+    scene,
+    smagorinskyCs,
+    tau0,
+    viewMode,
+    wallMode,
+  ]);
+
+  const handleExportCsv = useCallback(() => {
+    const series = snapshot?.forceSeries ?? [];
+    if (series.length === 0) return;
+    const mach = inletSpeed * Math.sqrt(3);
+    const metaLines = [
+      `# Aervexel 2D LBM Telemetry Export`,
+      `# timestamp=${new Date().toISOString()}`,
+      `# scene=${scene},backend=${snapshot?.backendKind ?? 'webgl2-mrt'},grid=${gridId} (${GRID_PRESETS[gridId].width}x${GRID_PRESETS[gridId].height})`,
+      `# reynolds=${(snapshot?.reynolds ?? 0).toFixed(2)},mach=${mach.toFixed(4)},u0=${inletSpeed.toFixed(4)},tau0=${tau0.toFixed(4)}`,
+      `# blockage_pct=${(snapshot?.mask.blockagePct ?? 0).toFixed(2)},wall=${wallMode},les_mode=${lesMode},les_active=${snapshot?.smagorinskyEnabled ?? false},solver=${mrtEnabled ? 'MRT' : 'BGK'}`,
+      `# regime=${snapshot?.regimeState ?? 'developing'},cd_mean=${(snapshot?.settledCd ?? 0).toFixed(6)},cl_mean=${(snapshot?.settledCl ?? 0).toFixed(6)},cl_rms=${(snapshot?.wakeUnsteadiness ?? 0).toFixed(6)},strouhal=${snapshot?.strouhal !== null && snapshot?.strouhal !== undefined ? snapshot.strouhal.toFixed(5) : 'steady_or_none'}`,
+      'steps,convective_t_star,cd,cl',
+    ];
+    const rows = series.map(
+      (pt) =>
+        `${pt.steps},${pt.convectiveTime.toFixed(4)},${pt.cd.toFixed(6)},${pt.cl.toFixed(6)}`,
+    );
+    const blob = new Blob([[...metaLines, ...rows].join('\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `aervexel-${scene}-${snapshot?.steps ?? 0}.csv`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }, [gridId, inletSpeed, lesMode, mrtEnabled, scene, snapshot, tau0]);
+
+  const handleExportReport = useCallback(() => {
+    const engine = engineRef.current;
+    const snap = snapshot ?? engine?.getSnapshot() ?? null;
+    if (!snap) return;
+    const stepStamp = snap.steps;
+    const mach = inletSpeed * Math.sqrt(3);
+    const report = {
+      exportedAt: new Date().toISOString(),
+      version: 'aervexel-lab-v2',
+      parameters: {
+        scene,
+        labPreset: activeLabPreset,
+        grid: snap.grid,
+        backend: snap.backendKind,
+        solver: snap.mrtEnabled ? 'D2Q9-MRT' : 'D2Q9-BGK',
+        lesMode: snap.lesMode,
+        lesActive: snap.smagorinskyEnabled,
+        smagorinskyCs: snap.smagorinskyCs,
+        inletSpeed: snap.inletSpeed,
+        tau0: snap.tau0,
+        mach,
+        cylinderDiameter: scene === 'cylinder' ? cylinderDiameter : undefined,
+        nacaCode: scene === 'airfoil' ? nacaCode : undefined,
+        angleDeg: scene === 'airfoil' || scene === 'plate' ? plateAngle : undefined,
+      },
+      telemetry: {
+        steps: snap.steps,
+        convectiveTime: snap.convectiveTime,
+        regimeState: snap.regimeState,
+        settled: snap.settled,
+        reynolds: snap.reynolds,
+        blockagePct: snap.mask.blockagePct,
+        cdMean: snap.settledCd,
+        cdInst: snap.cd,
+        clMean: snap.settledCl,
+        clRms: snap.wakeUnsteadiness,
+        clPeakToPeak: snap.clPeakToPeak,
+        clInst: snap.cl,
+        strouhal: snap.strouhal,
+        observedPeriods: snap.observedPeriods,
+        nu0: snap.nu0,
+        nuTurbMax: snap.nuTurbMax,
+      },
+      baselineComparison: baseline
+        ? {
+            baselineA: baseline.metrics,
+            dragDeltaPct:
+              Math.abs(baseline.metrics.cd) > 0.01
+                ? ((snap.settledCd - baseline.metrics.cd) / Math.abs(baseline.metrics.cd)) * 100
+                : null,
+            liftDeltaPct:
+              Math.abs(baseline.metrics.cl) > 0.02
+                ? ((snap.settledCl - baseline.metrics.cl) / Math.abs(baseline.metrics.cl)) * 100
+                : null,
+          }
+        : null,
+    };
+
+    const jsonBlob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
+    const jsonUrl = URL.createObjectURL(jsonBlob);
+    const aJson = document.createElement('a');
+    aJson.href = jsonUrl;
+    aJson.download = `aervexel-report-${scene}-${stepStamp}.json`;
+    aJson.click();
+    URL.revokeObjectURL(jsonUrl);
+
+    if (engine) {
+      void engine.capturePngBlob().then((pngBlob) => {
+        if (!pngBlob) return;
+        const pngUrl = URL.createObjectURL(pngBlob);
+        const aPng = document.createElement('a');
+        aPng.href = pngUrl;
+        aPng.download = `aervexel-tunnel-${scene}-${stepStamp}.png`;
+        aPng.click();
+        URL.revokeObjectURL(pngUrl);
+      });
+    }
+  }, [activeLabPreset, baseline, cylinderDiameter, inletSpeed, nacaCode, plateAngle, scene, snapshot]);
 
   const stats = snapshot?.mask;
+  const regimeState = snapshot?.regimeState ?? 'developing';
   const settling = snapshot ? !snapshot.settled : true;
   const blockage = stats?.blockagePct ?? 0;
   const visionScene = isVisionScene(scene);
@@ -941,47 +1832,100 @@ export default function App() {
         : 'DEMO'
     : 'DEMO';
 
-  const status = paused
-    ? { label: 'Paused', tone: 'text-slate-400', dot: 'bg-slate-500' }
+  const status: StatusInfo = paused
+    ? {
+        label: 'Paused',
+        toneClass: 'text-[var(--text-secondary)]',
+        dotClass: 'bg-[var(--text-muted)]',
+      }
     : snapFrozen
       ? snapshot?.settled
-        ? { label: 'Frozen · settled', tone: 'text-cyan-200', dot: 'bg-cyan-300' }
-        : { label: 'Frozen · settling…', tone: 'text-cyan-200', dot: 'bg-cyan-300 animate-pulse' }
+        ? {
+            label: regimeState === 'shedding' ? 'Frozen · Shedding' : 'Frozen · Steady',
+            toneClass: 'text-[var(--accent-cobalt-hi)]',
+            dotClass: 'bg-[var(--accent-cobalt-hi)]',
+          }
+        : {
+            label: 'Frozen · Developing',
+            toneClass: 'text-[var(--accent-cobalt-hi)]',
+            dotClass: 'bg-[var(--accent-cobalt-hi)] animate-pulse',
+          }
       : calibrating
-        ? { label: 'Calibrating…', tone: 'text-cyan-300', dot: 'bg-cyan-400 animate-pulse' }
+        ? {
+            label: 'Calibrating',
+            toneClass: 'text-[var(--accent-cobalt-hi)]',
+            dotClass: 'bg-[var(--accent-cobalt-hi)] animate-pulse',
+          }
         : !stats || stats.areaPx === 0
           ? {
               label: visionScene ? 'Show cutout' : 'Draw a shape',
-              tone: 'text-slate-400',
-              dot: 'bg-slate-600',
+              toneClass: 'text-[var(--text-secondary)]',
+              dotClass: 'bg-[var(--text-muted)]',
             }
-          : settling
-            ? { label: 'Settling…', tone: 'text-amber-300', dot: 'bg-amber-400 animate-pulse' }
-            : stats.touchesBorder
-              ? { label: 'Open contour', tone: 'text-amber-300', dot: 'bg-amber-400' }
-              : { label: 'Settled', tone: 'text-emerald-300', dot: 'bg-emerald-400' };
+          : stats.touchesBorder
+            ? {
+                label: 'Open contour',
+                toneClass: 'text-[var(--status-danger)]',
+                dotClass: 'bg-[var(--status-danger)]',
+              }
+            : settling
+              ? {
+                  label: 'Developing',
+                  toneClass: 'text-[var(--accent-cobalt-hi)]',
+                  dotClass: 'bg-[var(--accent-cobalt-hi)] animate-pulse',
+                }
+              : regimeState === 'shedding'
+                ? {
+                    label: 'Settled · Shedding',
+                    toneClass: 'text-[var(--status-settled)]',
+                    dotClass: 'bg-[var(--status-settled)]',
+                  }
+                : {
+                    label: 'Settled · Steady',
+                    toneClass: 'text-[var(--status-settled)]',
+                    dotClass: 'bg-[var(--status-settled)]',
+                  };
 
   const cdValue = snapshot && snapshot.settled ? snapshot.settledCd.toFixed(2) : '—';
+  const instCdValue =
+    snapshot && stats && stats.areaPx > 0 ? snapshot.cd.toFixed(2) : '—';
   const clValue = snapshot && snapshot.settled ? formatSigned(snapshot.settledCl) : '—';
+  const instClValue =
+    snapshot && stats && stats.areaPx > 0 ? formatSigned(snapshot.cl) : '—';
   const wakeValue = snapshot && snapshot.settled ? snapshot.wakeUnsteadiness.toFixed(3) : '—';
+  const strouhalValue =
+    snapshot && snapshot.strouhal !== null
+      ? snapshot.strouhal.toFixed(3)
+      : regimeState === 'steady' && snapshot?.settled
+        ? 'steady'
+        : '—';
+  const ldValue =
+    snapshot && snapshot.settled && Math.abs(snapshot.settledCd) > 0.02
+      ? (snapshot.settledCl / snapshot.settledCd).toFixed(2)
+      : '—';
   const forceValue = snapshot ? snapshot.forceX.toFixed(3) : '—';
+  const forceYValue = snapshot ? formatSigned(snapshot.forceY) : '—';
   const reValue =
     snapshot && stats && stats.areaPx > 0 ? Math.round(snapshot.reynolds).toString() : '—';
   const iouPct = stats ? (stats.maskIoUDelta * 100).toFixed(1) : '—';
   const calibrationPct = Math.round(calibrationProgress * 100);
   const settledWindow = snapshot
-    ? `${snapshot.settledSamples}/${PHYSICS.settledWindowSamples} · ${snapshot.settledWindowSeconds.toFixed(1)} s`
+    ? `${snapshot.settledSamples} pts · ${snapshot.settledWindowSeconds.toFixed(1)} s`
     : '—';
 
   const baselineMetrics = baseline?.metrics ?? null;
   const compareReady = baselineMetrics !== null && snapshot !== null && snapshot.settled;
   const dragDeltaPct =
-    baselineMetrics !== null && snapshot !== null && snapshot.settled &&
+    baselineMetrics !== null &&
+    snapshot !== null &&
+    snapshot.settled &&
     Math.abs(baselineMetrics.cd) > 0.01
       ? ((snapshot.settledCd - baselineMetrics.cd) / Math.abs(baselineMetrics.cd)) * 100
       : null;
   const liftDeltaPct =
-    baselineMetrics !== null && snapshot !== null && snapshot.settled &&
+    baselineMetrics !== null &&
+    snapshot !== null &&
+    snapshot.settled &&
     Math.abs(baselineMetrics.cl) > 0.02
       ? ((snapshot.settledCl - baselineMetrics.cl) / Math.abs(baselineMetrics.cl)) * 100
       : null;
@@ -994,53 +1938,27 @@ export default function App() {
     compareReady && baselineMetrics !== null ? blockage - baselineMetrics.blockagePct : 0;
   const pinReady = snapFrozen && snapshot?.settled === true && !stats?.touchesBorder;
   const activeScene = SCENES.find((entry) => entry.id === scene) ?? SCENES[2];
-  const viewLabel = viewMode === 'smoke-vorticity' ? 'Smoke + Vorticity' : 'Velocity + Wake';
-  const gridLabel = GRID_PRESETS[gridId].label;
-  const timelineMax = 8;
+  const gridSpec = GRID_PRESETS[gridId];
+  const mcellsPerSec =
+    snapshot && snapshot.fps > 0
+      ? (gridSpec.width * gridSpec.height * snapshot.substeps * snapshot.fps) / 1_000_000
+      : null;
+  const glCaps = boot.status === 'ready' ? boot.caps : null;
+  const timelineMax = snapshot?.requiredConvectiveTime ?? PHYSICS.convectiveSettleTime;
   const timelineT = Math.min(timelineMax, snapshot?.convectiveTime ?? 0);
-  const timelinePct = (timelineT / timelineMax) * 100;
-  const gaugeCircumference = 2 * Math.PI * 82;
-  const gaugeFraction = Math.min(1, blockage / PHYSICS.highBlockagePct);
-  const stepsLabel = snapshot ? snapshot.steps.toLocaleString('en-US') : '—';
-
+  const timelinePct = timelineMax > 0 ? (timelineT / timelineMax) * 100 : 0;
+  const stepsLabel = snapshot ? snapshot.settleSteps.toLocaleString('en-US') : '—';
 
   return (
-    <main className="relative h-screen w-screen overflow-hidden bg-[#070e19] text-slate-200">
-      <canvas
-        ref={canvasRef}
-        aria-label="Aervexel simulation viewport"
-        className={`absolute inset-0 h-full w-full ${scene === 'draw' || snapFrozen ? 'cursor-crosshair' : 'cursor-default'}`}
-        onPointerDown={(event) => paintFromEvent(event, true)}
-        onPointerMove={(event) => paintFromEvent(event, false)}
-        onPointerUp={(event) => {
-          drawingRef.current = false;
-          try {
-            event.currentTarget.releasePointerCapture(event.pointerId);
-          } catch {
-            // Ignore releases for pointers that were never captured.
-          }
-        }}
-        onPointerLeave={() => {
-          drawingRef.current = false;
-        }}
-        onContextMenu={(event) => {
-          if (scene === 'draw' || snapFrozen) event.preventDefault();
-        }}
-      />
-
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_52%_46%,rgba(20,64,104,0.16),transparent_58%),linear-gradient(to_bottom,rgba(5,10,18,0.7),transparent_22%,transparent_72%,rgba(5,10,18,0.6))]"
-      />
-
+    <main className="relative flex h-screen w-screen flex-col overflow-hidden bg-[var(--bg-viewport)] text-[var(--text-primary)]">
       {visionError ? (
-        <div className="pointer-events-auto absolute left-1/2 top-20 z-40 w-[min(92vw,34rem)] -translate-x-1/2 rounded-2xl bg-amber-950/85 px-4 py-2.5 text-[11px] leading-5 text-amber-100 shadow-xl backdrop-blur">
+        <div className="pointer-events-auto absolute left-1/2 top-14 z-50 w-[min(92vw,34rem)] -translate-x-1/2 rounded-xl border border-[#EF4444]/40 bg-[#0A0F18]/95 px-4 py-2.5 text-[12px] leading-5 text-[var(--text-primary)] shadow-2xl backdrop-blur-md">
           <div className="flex items-start justify-between gap-3">
-            <p>{visionError}</p>
+            <p className="text-[var(--status-danger)]">{visionError}</p>
             <button
               type="button"
               onClick={() => setVisionError(null)}
-              className="rounded-full px-2 py-0.5 text-[10px] text-amber-200/80 transition hover:bg-amber-300/10 hover:text-amber-100"
+              className="rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
             >
               Dismiss
             </button>
@@ -1048,865 +1966,446 @@ export default function App() {
         </div>
       ) : null}
 
-      {/* Floating measurement tags over the tunnel */}
-      <div className="pointer-events-none absolute inset-0 z-[5] hidden lg:block">
-        <div className="absolute left-[33%] top-[34%] flex items-center gap-2">
-          <span className="h-1.5 w-1.5 rounded-full bg-cyan-300 shadow-[0_0_10px_2px_rgba(34,211,238,0.55)]" />
-          <span className="rounded-md border border-cyan-400/25 bg-[#07121f]/80 px-2 py-0.5 font-mono text-[10px] text-cyan-100 backdrop-blur">
-            c_d {cdValue}
-          </span>
-        </div>
-        <div className="absolute left-[57%] top-[47%] flex items-center gap-2">
-          <span className="h-1.5 w-1.5 rounded-full bg-amber-300 shadow-[0_0_10px_2px_rgba(251,191,36,0.45)]" />
-          <span className="rounded-md border border-amber-300/20 bg-[#07121f]/80 px-2 py-0.5 font-mono text-[10px] text-amber-100 backdrop-blur">
-            c_l {clValue}
-          </span>
-        </div>
-        <div className="absolute left-[58%] top-[29%] flex items-center gap-2">
-          <span className="h-1.5 w-1.5 rounded-full bg-slate-300" />
-          <span className="rounded-md border border-white/10 bg-[#07121f]/80 px-2 py-0.5 font-mono text-[10px] text-slate-200 backdrop-blur">
-            t* {snapshot ? snapshot.convectiveTime.toFixed(2) : '—'}
-          </span>
-        </div>
-      </div>
+      <TopBar
+        tunnelMode={tunnelMode}
+        onTunnelModeChange={(next) => {
+          setTunnelMode(next);
+          setPaused(false);
+        }}
+        viewMode={viewMode}
+        gridId={gridId}
+        backendKind={snapshot?.backendKind ?? backendKind}
+        gridVisible={gridVisible}
+        particlesEnabled={particlesEnabled}
+        status={tunnelMode === '3d' ? sync3DTopBar.status : status}
+        fps={tunnelMode === '3d' ? sync3DTopBar.fps : snapshot ? snapshot.fps : null}
+        mcellsPerSec={tunnelMode === '3d' ? sync3DTopBar.mcellsPerSec : mcellsPerSec}
+        paused={paused}
+        scopeOpen={scopeOpen}
+        leftOpen={leftOpen}
+        rightOpen={rightOpen}
+        onToggleLeft={() => {
+          setLeftOpen((prev) => {
+            const next = !prev;
+            if (next) setRightOpen(false);
+            return next;
+          });
+        }}
+        onToggleRight={() => {
+          setRightOpen((prev) => {
+            const next = !prev;
+            if (next) setLeftOpen(false);
+            return next;
+          });
+        }}
+        onViewChange={handleView}
+        onGridChange={handleGrid}
+        onToggleGrid={toggleGrid}
+        onToggleParticles={toggleParticles}
+        onTogglePause={() => {
+          if (tunnelMode === '3d') {
+            setPaused((p) => !p);
+          } else {
+            togglePause();
+          }
+        }}
+        onFlush={() => {
+          if (tunnelMode === '3d') {
+            setFlushNonce3D((n) => n + 1);
+            setPaused(false);
+          } else {
+            flush();
+          }
+        }}
+        onToggleScope={setScopeOpen}
+        copiedLink={copiedLink}
+        onCopyLabLink={handleCopyLabLink}
+      />
 
-      {/* ---------------------------------------------------------- left panel */}
-      {leftOpen ? (
-        <section className="hud-panel pointer-events-auto absolute left-4 top-4 z-20 flex max-h-[calc(100vh-7rem)] w-[292px] flex-col overflow-hidden">
-          <div className="panel-head">
-            <p className="panel-title">
-              <Icon name="sliders" className="h-3.5 w-3.5 text-cyan-300" />
-              Tunnel parameters
-            </p>
-            <button
-              type="button"
-              onClick={() => setLeftOpen(false)}
-              className="icon-ghost"
-              title="Collapse parameters"
-              aria-label="Collapse parameters"
-            >
-              <Icon name="x" className="h-3.5 w-3.5" />
-            </button>
-          </div>
-
-          <div className="panel-scroll flex-1 space-y-3.5 overflow-y-auto p-3.5">
-            <div>
-              <p className="field-label">Scene</p>
-              <div className="relative mt-1.5">
-                <Icon
-                  name="location"
-                  className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500"
-                />
-                <select
-                  value={scene}
-                  onChange={(event) => handleScene(event.target.value as SceneId)}
-                  className="select-box pl-8 pr-7"
-                  aria-label="Scene"
-                >
-                  {SCENES.map((entry) => (
-                    <option key={entry.id} value={entry.id}>
-                      {entry.label}
-                    </option>
-                  ))}
-                </select>
-                <Icon
-                  name="chevron"
-                  className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500"
-                />
-              </div>
-              <p className="mt-1 text-[9px] leading-4 text-slate-600">{activeScene.hint}</p>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <p className="field-label">Grid</p>
-                <div className="relative mt-1.5">
-                  <select
-                    value={gridId}
-                    onChange={(event) => handleGrid(event.target.value as GridPresetId)}
-                    className="select-box pr-6"
-                    aria-label="Grid resolution"
-                  >
-                    <option value="standard">384 × 192</option>
-                    <option value="fast">256 × 128</option>
-                  </select>
-                  <Icon
-                    name="chevron"
-                    className="pointer-events-none absolute right-1.5 top-1/2 h-3 w-3 -translate-y-1/2 text-slate-500"
-                  />
-                </div>
-              </div>
-              <div>
-                <p className="field-label">View</p>
-                <div className="relative mt-1.5">
-                  <select
-                    value={viewMode}
-                    onChange={(event) => handleView(event.target.value as ViewMode)}
-                    className="select-box pr-6"
-                    aria-label="View mode"
-                  >
-                    <option value="smoke-vorticity">Smoke</option>
-                    <option value="velocity-wake">Velocity</option>
-                  </select>
-                  <Icon
-                    name="chevron"
-                    className="pointer-events-none absolute right-1.5 top-1/2 h-3 w-3 -translate-y-1/2 text-slate-500"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {visionScene ? (
-              <>
-                <div>
-                  <div className="flex items-baseline justify-between">
-                    <p className="field-label">
-                      {maskMode === 'empty-desk' ? 'Sensitivity' : 'Luma threshold'}
-                    </p>
-                    <span className="font-mono text-[10px] text-slate-300">
-                      {maskMode === 'empty-desk' ? sensitivity : lumaThreshold}
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={maskMode === 'empty-desk' ? 100 : 255}
-                    value={maskMode === 'empty-desk' ? sensitivity : lumaThreshold}
-                    onChange={(event) => {
-                      const value = Number(event.target.value);
-                      if (maskMode === 'empty-desk') setSensitivity(value);
-                      else setLumaThreshold(value);
-                    }}
-                    className="mt-2 h-1 w-full accent-cyan-400"
-                    aria-label="Mask threshold"
-                  />
-                  <div className="mt-1 flex justify-between font-mono text-[8px] text-slate-600">
-                    <span>0</span>
-                    <span>{maskMode === 'empty-desk' ? 100 : 255}</span>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between rounded-lg border border-white/[0.07] bg-white/[0.02] px-2.5 py-1.5">
-                  <span className="text-[10px] text-slate-400">Mask</span>
-                  <div className="flex items-center gap-2 text-[10px]">
-                    <button
-                      type="button"
-                      onClick={() => setMaskMode('empty-desk')}
-                      className={`transition ${
-                        maskMode === 'empty-desk'
-                          ? 'text-cyan-200'
-                          : 'text-slate-500 hover:text-slate-200'
-                      }`}
-                    >
-                      Diff
-                    </button>
-                    <span aria-hidden="true" className="h-3 w-px bg-white/10" />
-                    <button
-                      type="button"
-                      onClick={() => setMaskMode('silhouette')}
-                      className={`transition ${
-                        maskMode === 'silhouette'
-                          ? 'text-cyan-200'
-                          : 'text-slate-500 hover:text-slate-200'
-                      }`}
-                    >
-                      Silhouette
-                    </button>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-3 text-[10px]">
-                  <button
-                    type="button"
-                    onClick={() => setInvert((value) => !value)}
-                    className={`transition ${
-                      invert ? 'text-cyan-200' : 'text-slate-500 hover:text-slate-200'
-                    }`}
-                  >
-                    Invert
-                  </button>
-                  <button
-                    type="button"
-                    onClick={runOtsu}
-                    className="text-slate-500 transition hover:text-slate-200"
-                  >
-                    Auto-Otsu
-                  </button>
-                  {URL_OPTIONS.rawMask ? (
-                    <span className="ml-auto font-mono text-[9px] text-amber-300">RAW</span>
-                  ) : null}
-                </div>
-              </>
-            ) : scene === 'draw' ? (
-              <div>
-                <div className="flex items-baseline justify-between">
-                  <p className="field-label">Brush radius</p>
-                  <span className="font-mono text-[10px] text-slate-300">{brush}</span>
-                </div>
-                <input
-                  type="range"
-                  min={2}
-                  max={14}
-                  value={brush}
-                  onChange={(event) => {
-                    const next = Number(event.target.value);
-                    setBrush(next);
-                    engineRef.current?.setBrushRadius(next);
-                  }}
-                  className="mt-2 h-1 w-full accent-cyan-400"
-                  aria-label="Brush radius"
-                />
-              </div>
-            ) : null}
-
-            <div className="grid grid-cols-2 gap-2">
-              <div className="readout">
-                <p className="field-label">Frontal H</p>
-                <p className="mt-1 font-mono text-[13px] text-slate-100">
-                  {stats ? stats.frontalHeight : '—'}
-                  <span className="ml-1 text-[9px] text-slate-500">cells</span>
-                </p>
-              </div>
-              <div className="readout">
-                <p className="field-label">Chord L</p>
-                <p className="mt-1 font-mono text-[13px] text-slate-100">
-                  {stats ? stats.chordLength.toFixed(1) : '—'}
-                  <span className="ml-1 text-[9px] text-slate-500">cells</span>
-                </p>
-              </div>
-            </div>
-
-            <div className="hide-on-short">
-              <div className="flex items-center justify-between">
-                <p className="field-label">Capture preview</p>
-                <span className="flex items-center gap-1.5 font-mono text-[8px] uppercase tracking-[0.12em] text-slate-500">
-                  <span
-                    className={`h-1.5 w-1.5 rounded-full ${
-                      snapFrozen
-                        ? 'bg-cyan-300'
-                        : sourceBadge === 'LIVE'
-                          ? 'animate-pulse bg-rose-400'
-                          : 'bg-cyan-400/80'
-                    }`}
-                  />
-                  {snapFrozen ? 'Frozen' : sourceBadge}
-                </span>
-              </div>
-              <div className="relative mt-1.5 overflow-hidden rounded-xl border border-white/[0.08] bg-[#050b14]">
-                {visionScene ? (
-                  <>
-                    <canvas
-                      ref={pipRef}
-                      width={240}
-                      height={120}
-                      className="block h-auto w-full opacity-90"
-                      aria-label="Raw desk camera preview with safe zone overlay"
-                    />
-                    <div className="pointer-events-none absolute inset-0">
-                      <span className="absolute left-1/2 top-1/2 h-8 w-8 -translate-x-1/2 -translate-y-1/2 rounded-full border border-cyan-300/25" />
-                      <span className="absolute left-1/2 top-1/2 h-px w-6 -translate-x-1/2 -translate-y-1/2 bg-cyan-300/30" />
-                      <span className="absolute left-1/2 top-1/2 h-6 w-px -translate-x-1/2 -translate-y-1/2 bg-cyan-300/30" />
-                    </div>
-                    <span className="pointer-events-none absolute bottom-1.5 left-2 font-mono text-[8px] uppercase tracking-[0.16em] text-cyan-100/80 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
-                      safe zone
-                    </span>
-                    {snapFrozen ? (
-                      <span className="pointer-events-none absolute bottom-1.5 right-2 font-mono text-[8px] uppercase tracking-[0.16em] text-cyan-200 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
-                        trim eraser
-                      </span>
-                    ) : null}
-                  </>
-                ) : (
-                  <div className="flex aspect-[2/1] items-center justify-center text-slate-700">
-                    <Icon name="wave" className="h-8 w-8" />
-                  </div>
-                )}
-              </div>
-              <p className="mt-1.5 text-[9px] leading-4 text-slate-500">
-                {visionScene
-                  ? `${sourceInfo?.label ?? 'Desk feed'} · hold the cutout inside the dashed box.`
-                  : 'Solid mask scene · draw or load a body to seed the section.'}
-              </p>
-            </div>
-          </div>
-
-          <div className="shrink-0 space-y-2 border-t border-white/[0.07] p-3.5">
-            <button
-              type="button"
-              onClick={visionScene ? calibrate : flush}
-              className="flex w-full items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-cyan-500/80 to-blue-500/70 py-2 text-[11px] font-medium text-[#04121c] transition hover:from-cyan-400 hover:to-blue-400"
-            >
-              <Icon name="check" className="h-3.5 w-3.5" />
-              {visionScene ? 'Calibrate desk' : 'Flush flow'}
-            </button>
-
-            <div className="flex items-center justify-between">
-              {scene === 'desk' ? (
-                <button
-                  type="button"
-                  onClick={() => clipInputRef.current?.click()}
-                  className="text-[10px] text-slate-400 transition hover:text-slate-100"
-                >
-                  Load clip…
-                </button>
-              ) : (
-                <span className="text-[9px] text-slate-600">
-                  {calibrationProgress >= 1 ? 'Calibrated' : 'Awaiting frames'}
-                </span>
-              )}
-              <span className="font-mono text-[9px] text-slate-600">{calibrationPct}%</span>
-            </div>
-            <div className="h-px overflow-hidden bg-white/10">
-              <div
-                className={`h-full transition-[width] duration-150 ${
-                  calibrating ? 'bg-cyan-400' : 'bg-emerald-400/80'
-                }`}
-                style={{ width: `${calibrationPct}%` }}
-              />
-            </div>
-            <input
-              ref={clipInputRef}
-              type="file"
-              accept="video/*"
-              className="hidden"
-              onChange={handleClipFile}
-            />
-          </div>
-        </section>
+      {tunnelMode === '3d' ? (
+        <Workspace3D
+          leftOpen={leftOpen}
+          rightOpen={rightOpen}
+          onCloseLeft={() => setLeftOpen(false)}
+          onCloseRight={() => setRightOpen(false)}
+          paused={paused}
+          flushNonce={flushNonce3D}
+          onTopBarSync={setSync3DTopBar}
+        />
       ) : (
-        <button
-          type="button"
-          onClick={() => setLeftOpen(true)}
-          className="hud-panel pointer-events-auto absolute left-4 top-4 z-20 flex items-center gap-2 px-3 py-2 text-[11px] text-slate-200"
-        >
-          <Icon name="sliders" className="h-3.5 w-3.5 text-cyan-300" />
-          Parameters
-        </button>
-      )}
+        /* Workbench 3-Zone Body: Left Controls Rail | Center Rectangular Tunnel Box | Right Telemetry Rail */
+        <div className="relative flex min-h-0 flex-1 overflow-hidden">
+        <LeftPanel
+          open={leftOpen}
+          onClose={() => setLeftOpen(false)}
+          scene={scene}
+          scenes={SCENES}
+          activeSceneHint={activeScene.hint}
+          onSceneChange={handleScene}
+          activeLabPreset={activeLabPreset}
+          onApplyLabPreset={handleApplyLabPreset}
+          nacaCode={nacaCode}
+          onNacaCodeChange={handleNacaCode}
+          plateAngle={plateAngle}
+          onPlateAngleChange={handlePlateAngle}
+          cylinderDiameter={cylinderDiameter}
+          onCylinderDiameterChange={handleCylinderDiameter}
+          inletSpeed={inletSpeed}
+          onInletSpeedChange={handleInletSpeed}
+          tau0={tau0}
+          onTau0Change={handleTau0}
+          lesMode={lesMode}
+          wallMode={wallMode}
+          effectiveLes={snapshot?.smagorinskyEnabled ?? false}
+          smagorinskyCs={smagorinskyCs}
+          nuTurbMax={snapshot?.nuTurbMax ?? 0}
+          reynolds={snapshot?.reynolds ?? 0}
+          onCycleLesMode={handleCycleLesMode}
+          onToggleWallMode={handleToggleWallMode}
+          onSmagorinskyCsChange={handleSmagorinskyCs}
+          mrtEnabled={mrtEnabled}
+          onToggleMrt={handleToggleMrt}
+          onPerturbWake={handlePerturbWake}
+          sweepKind={sweepKind}
+          sweepProgressLabel={sweepProgressLabel}
+          onStartSweep={handleStartSweep}
+          onStopSweep={handleStopSweep}
+          wakeRakeEnabled={wakeRakeEnabled}
+          wakeRakeXNorm={wakeRakeXNorm}
+          onToggleWakeRake={handleToggleWakeRake}
+          onWakeRakeXChange={handleWakeRakeXChange}
+          geomInputRef={geomInputRef}
+          onImportGeometryFile={handleImportGeometryFile}
+          pboAsync={snapshot?.pboAsync ?? true}
+          backendKind={snapshot?.backendKind ?? backendKind}
+          onToggleBackend={handleToggleBackend}
+          webGpuInfo={webGpuInfo}
+          substeps={snapshot ? snapshot.substeps : null}
+          glCaps={glCaps}
+          gridId={gridId}
+          onGridChange={handleGrid}
+          viewMode={viewMode}
+          onViewChange={handleView}
+          visionScene={visionScene}
+          maskMode={maskMode}
+          onMaskModeChange={setMaskMode}
+          sensitivity={sensitivity}
+          onSensitivityChange={setSensitivity}
+          lumaThreshold={lumaThreshold}
+          onLumaThresholdChange={setLumaThreshold}
+          invert={invert}
+          onToggleInvert={() => setInvert((value) => !value)}
+          multiElement={multiElement}
+          onToggleMultiElement={() => setMultiElement((value) => !value)}
+          onRunOtsu={runOtsu}
+          rawMask={URL_OPTIONS.rawMask}
+          brush={brush}
+          onBrushChange={(next) => {
+            setBrush(next);
+            engineRef.current?.setBrushRadius(next);
+          }}
+          stats={stats}
+          pipRef={pipRef}
+          snapFrozen={snapFrozen}
+          sourceBadge={sourceBadge}
+          sourceLabel={sourceInfo?.label}
+          calibrating={calibrating}
+          calibrationPct={calibrationPct}
+          onPrimaryAction={visionScene ? calibrate : flush}
+          clipInputRef={clipInputRef}
+          onClipFile={handleClipFile}
+        />
 
-      {/* ------------------------------------------------- center preset cards */}
-      <div className="pointer-events-none absolute left-1/2 top-4 z-20 w-[430px] -translate-x-1/2 space-y-2">
-        <div className="hud-panel pointer-events-auto flex rounded-2xl p-1">
-          <button
-            type="button"
-            onClick={() => handleView('smoke-vorticity')}
-            className={`flex-1 rounded-xl py-1.5 text-[11px] font-medium transition ${
-              viewMode === 'smoke-vorticity'
-                ? 'bg-white/[0.08] text-cyan-100'
-                : 'text-slate-500 hover:text-slate-200'
-            }`}
-          >
-            Smoke + Vorticity
-          </button>
-          <button
-            type="button"
-            onClick={() => handleView('velocity-wake')}
-            className={`flex-1 rounded-xl py-1.5 text-[11px] font-medium transition ${
-              viewMode === 'velocity-wake'
-                ? 'bg-white/[0.08] text-cyan-100'
-                : 'text-slate-500 hover:text-slate-200'
-            }`}
-          >
-            Velocity + Wake
-          </button>
-        </div>
-
-        <div className="pointer-events-auto grid grid-cols-3 gap-2">
-          <PresetCard
-            label="Fast"
-            detail="256 × 128"
-            active={gridId === 'fast'}
-            onClick={() => handleGrid('fast')}
-          />
-          <PresetCard
-            label="Standard"
-            detail="384 × 192"
-            active={gridId === 'standard'}
-            onClick={() => handleGrid('standard')}
-          />
-          <PresetCard
-            label="Lattice"
-            detail={gridVisible ? 'overlay on' : 'overlay off'}
-            active={gridVisible}
-            onClick={toggleGrid}
-          />
-        </div>
-
-        <div className="hud-panel pointer-events-auto overflow-hidden">
-          <div className="flex items-center justify-between border-b border-white/[0.07] px-3 py-2">
-            <p className="flex items-center gap-2 text-[11px] font-medium text-slate-200">
-              <Icon name="layers" className="h-3.5 w-3.5 text-cyan-300" />
-              Run status
-            </p>
-            <span className="font-mono text-[8px] uppercase tracking-[0.12em] text-slate-500">
-              {snapshot ? Math.round(snapshot.fps) : '—'} fps
-            </span>
-          </div>
-          <div className="p-3">
-            <div className="flex flex-wrap items-center gap-3 text-[9px] text-slate-400">
-              <span className="flex items-center gap-1.5">
-                <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
-                Settling gate t* 2
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="h-1.5 w-1.5 rounded-full bg-cyan-400" />
-                Rolling 8
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="h-1.5 w-1.5 rounded-full bg-slate-500" />
-                {activeScene.label}
-              </span>
-            </div>
+        {/* Center Workbench Stage */}
+        <section className="flex min-w-0 flex-1 flex-col items-center justify-center bg-[var(--bg-viewport)] p-3 sm:p-4 lg:p-5">
+          {/* Size-container wrapper ensures the tunnel box holds exact 2:1 lattice aspect */}
+          <div className="relative flex min-h-0 w-full flex-1 items-center justify-center [container-type:size]">
             <div
-              className={`mt-2 flex gap-2 rounded-lg border px-2.5 py-2 text-[10px] leading-4 ${
-                stats?.touchesBorder
-                  ? 'border-amber-400/20 bg-amber-400/[0.06] text-amber-200/90'
-                  : 'border-white/[0.07] bg-white/[0.02] text-slate-400'
-              }`}
+              ref={tunnelBoxRef}
+              onDragOver={handleCanvasDragOver}
+              onDrop={handleCanvasDrop}
+              className={
+                isFullscreen
+                  ? 'fixed inset-0 z-50 flex flex-col bg-[var(--bg-viewport)]'
+                  : 'relative overflow-hidden rounded-xl border border-[var(--border-default)] bg-[var(--bg-viewport)] shadow-[0_24px_70px_rgba(0,0,0,0.72)]'
+              }
+              style={
+                isFullscreen
+                  ? undefined
+                  : {
+                      width: 'min(100cqw, 200cqh)',
+                      height: 'min(50cqw, 100cqh)',
+                    }
+              }
             >
-              <Icon name="alert" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              <span>
-                {stats?.touchesBorder
-                  ? 'Open contour: the silhouette touches the safe-zone edge — pressure can leak. Pull the cutout inside the dashed box.'
-                  : settling
-                    ? 'Wake is still convecting. HUD means are honest transient averages, not steady state.'
-                    : 'Settled window is full. Pin Baseline A, then modify the prototype and compare B.'}
-              </span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* --------------------------------------------------------- right panel */}
-      {rightOpen ? (
-        <aside className="hud-panel pointer-events-auto absolute right-4 top-4 z-20 flex max-h-[calc(100vh-7rem)] w-[304px] flex-col overflow-hidden">
-          <div className="panel-head">
-            <p className="panel-title">
-              <Icon name="gauge" className="h-3.5 w-3.5 text-cyan-300" />
-              Simulation results
-            </p>
-            <div className="flex items-center gap-2">
-              <span className={`flex items-center gap-1.5 text-[9px] ${status.tone}`}>
-                <span className={`h-1.5 w-1.5 rounded-full ${status.dot}`} />
-                {status.label}
-              </span>
-              <button
-                type="button"
-                onClick={() => setRightOpen(false)}
-                className="icon-ghost"
-                title="Collapse results"
-                aria-label="Collapse results"
-              >
-                <Icon name="x" className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          </div>
-
-          <div className="panel-scroll flex-1 overflow-y-auto p-3.5">
-            <div className="flex items-center gap-2 rounded-lg border border-white/[0.07] bg-white/[0.02] px-2.5 py-1.5">
-              <Icon name="location" className="h-3.5 w-3.5 text-slate-500" />
-              <span className="text-[11px] text-slate-200">{activeScene.label}</span>
-              <span className="ml-auto font-mono text-[9px] text-slate-500">{gridLabel}</span>
-            </div>
-
-            <p className="field-label mt-3">Conditions</p>
-            <div className="mt-1.5 flex flex-wrap gap-1.5">
-              <span className="chip">{viewLabel}</span>
-              <span className="chip">{visionScene ? sourceBadge : 'SOLID MASK'}</span>
-              {isDemoFeed ? (
-                <span className="chip border-amber-300/20 text-amber-200/90">demo feed</span>
-              ) : null}
-            </div>
-
-            <button
-              type="button"
-              onClick={toggleGrid}
-              className="mt-2.5 flex w-full items-center justify-between rounded-lg border border-white/[0.07] bg-white/[0.02] px-2.5 py-1.5 text-[10px] text-slate-300 transition hover:border-white/15 hover:bg-white/[0.05]"
-            >
-              <span className="flex items-center gap-1.5">
-                <Icon name="plus" className="h-3.5 w-3.5" />
-                {gridVisible ? 'Remove lattice factor' : 'Add lattice factor'}
-              </span>
-              <span
-                className={`h-1.5 w-1.5 rounded-full ${
-                  gridVisible ? 'bg-cyan-300' : 'bg-slate-600'
+              {/* Solver Wind Tunnel Canvas (remounts cleanly when toggling WebGL2 <-> WebGPU) */}
+              <canvas
+                key={backendKind}
+                ref={canvasRef}
+                aria-label="Aervexel simulation viewport"
+                className={`block h-full w-full ${
+                  scene === 'draw' || snapFrozen
+                    ? 'cursor-crosshair'
+                    : dragBodyRef.current
+                      ? 'cursor-grabbing'
+                      : hoveringBody
+                        ? 'cursor-grab'
+                        : 'cursor-default'
                 }`}
+                onPointerDown={handleCanvasPointerDown}
+                onPointerMove={handleCanvasPointerMove}
+                onPointerUp={(event) => {
+                  drawingRef.current = false;
+                  dragBodyRef.current = null;
+                  try {
+                    event.currentTarget.releasePointerCapture(event.pointerId);
+                  } catch {
+                    // Ignore releases for pointers that were never captured.
+                  }
+                }}
+                onPointerLeave={() => {
+                  drawingRef.current = false;
+                  dragBodyRef.current = null;
+                  setHoveringBody(false);
+                  setProbe(null);
+                }}
+                onContextMenu={(event) => {
+                  if (scene === 'draw' || snapFrozen) event.preventDefault();
+                }}
               />
-            </button>
 
-            <div className="mt-3 flex items-baseline justify-between">
-              <p className="field-label">Section response</p>
-              <span className="font-mono text-[8px] uppercase tracking-[0.12em] text-slate-600">
-                blockage share
-              </span>
-            </div>
-
-            <div className="relative mx-auto mt-1 h-[clamp(132px,17vh,168px)] w-[clamp(132px,17vh,168px)]">
-              <svg viewBox="0 0 200 200" className="h-full w-full -rotate-90">
-                <circle
-                  cx="100"
-                  cy="100"
-                  r="82"
-                  fill="none"
-                  stroke="rgba(148,163,184,0.13)"
-                  strokeWidth="1.5"
-                />
-                <circle
-                  cx="100"
-                  cy="100"
-                  r="82"
-                  fill="none"
-                  stroke="rgba(34,211,238,0.9)"
-                  strokeWidth="5"
-                  strokeLinecap="round"
-                  strokeDasharray={`${(gaugeCircumference * gaugeFraction).toFixed(1)} ${gaugeCircumference.toFixed(1)}`}
-                />
-                <circle
-                  cx="100"
-                  cy="100"
-                  r="62"
-                  fill="none"
-                  stroke="rgba(148,163,184,0.09)"
-                  strokeWidth="1"
-                  strokeDasharray="2 6"
-                />
-              </svg>
-              <div className="absolute inset-0 flex flex-col items-center justify-center">
-                <span className="font-mono text-[9px] uppercase tracking-[0.16em] text-slate-500">
-                  c_d
-                </span>
-                <span className="mt-0.5 font-mono text-[26px] leading-none text-slate-100">
-                  {cdValue}
-                </span>
-                <span className="mt-1.5 font-mono text-[10px] text-slate-400">c_l {clValue}</span>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <div className="readout">
-                <p className="field-label">Blockage</p>
-                <p
-                  className={`mt-1 font-mono text-[13px] ${
-                    blockage > PHYSICS.highBlockagePct ? 'text-amber-300' : 'text-slate-100'
-                  }`}
+              {/* Wake Rake vertical line + Surface Stagnation/Separation markers */}
+              {wakeRakeEnabled ? (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 w-px border-l border-dashed border-[#3B82F6]/85 shadow-[0_0_8px_rgba(59,130,246,0.45)]"
+                  style={{ left: `${wakeRakeXNorm * 100}%` }}
                 >
-                  {blockage.toFixed(1)}
-                  <span className="ml-1 text-[9px] text-slate-500">%</span>
-                </p>
-              </div>
-              <div className="readout">
-                <p className="field-label">Model Re</p>
-                <p className="mt-1 font-mono text-[13px] text-slate-100">{reValue}</p>
-              </div>
-            </div>
-
-            <div className="mt-2.5 space-y-1 font-mono text-[9px] text-slate-500">
-              <div className="flex justify-between">
-                <span>mask Δ</span>
-                <span className={stats && stats.maskIoUDelta > PHYSICS.maskMotionThreshold ? 'text-amber-300' : 'text-slate-300'}>
-                  {iouPct}%
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span>settled window</span>
-                <span className="text-slate-300">{settledWindow}</span>
-              </div>
-              <div className="flex justify-between">
-                <span>wake unsteady</span>
-                <span className="text-slate-300">{wakeValue}</span>
-              </div>
-              <div className="flex justify-between">
-                <span>F_x lattice</span>
-                <span className="text-slate-300">{forceValue}</span>
-              </div>
-              {visionScene && displaySilhouette ? (
-                <div className="flex justify-between">
-                  <span>area · display</span>
-                  <span className="text-slate-300">{Math.round(displaySilhouette.areaPx)} px</span>
+                  <span className="telemetry-num absolute right-1.5 top-10 rounded border border-[var(--border-default)] bg-[#0A0F18]/90 px-1.5 py-0.5 text-[9px] text-[var(--accent-cobalt-hi)]">
+                    RAKE {snapshot?.wakeRake ? `x=${snapshot.wakeRake.xCell}` : `${Math.round(wakeRakeXNorm * 100)}%`}
+                  </span>
                 </div>
               ) : null}
-            </div>
 
-            <div className="mt-3 border-t border-white/[0.06] pt-2.5">
-              <div className="flex items-center justify-between">
-                <p className="field-label">Baseline A / B</p>
-                {baseline ? (
-                  <span className="flex items-center gap-1.5 font-mono text-[8px] uppercase tracking-[0.12em] text-amber-300">
-                    <span className="h-1 w-1 rounded-full bg-amber-300" />
-                    A pinned
+              {analysisTab === 'surface-cp' && snapshot && snapshot.surfaceFeatures.length > 0 ? (
+                <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+                  {snapshot.surfaceFeatures.map((feat, idx) => (
+                    <span
+                      key={`${feat.kind}-${idx}`}
+                      className={`absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[var(--text-primary)] ${
+                        feat.kind === 'stagnation'
+                          ? 'bg-[var(--status-warn)] shadow-[0_0_8px_rgba(245,158,11,0.9)]'
+                          : 'bg-[var(--status-danger)] shadow-[0_0_8px_rgba(239,68,68,0.9)]'
+                      }`}
+                      style={{
+                        left: `${(feat.gridX / Math.max(gridSpec.width - 1, 1)) * 100}%`,
+                        top: `${(1 - feat.gridY / Math.max(gridSpec.height - 1, 1)) * 100}%`,
+                      }}
+                    />
+                  ))}
+                </div>
+              ) : null}
+
+              {/* Top-left subtle tunnel coordinate/border tag */}
+              <div className="pointer-events-none absolute left-3 top-3 flex items-center gap-2">
+                {isFullscreen ? (
+                  <span className="flex items-center gap-2 rounded-md border border-[var(--border-default)] bg-[#0A0F18]/85 px-2 py-1 backdrop-blur-md">
+                    <img
+                      src="/logo.png"
+                      alt=""
+                      width={16}
+                      height={16}
+                      className="h-4 w-4 rounded-sm object-cover"
+                    />
+                    <span className="font-display text-[13px] font-semibold text-[var(--text-primary)]">
+                      Aervexel
+                    </span>
+                    <span className="h-3 w-px bg-[var(--border-subtle)]" />
+                    <span className="telemetry-num text-[10px] text-[var(--text-secondary)]">
+                      D2Q9 · {gridSpec.width}×{gridSpec.height}
+                    </span>
+                  </span>
+                ) : (
+                  <span className="telemetry-num rounded-md border border-[var(--border-default)] bg-[#0A0F18]/80 px-2 py-1 text-[10px] text-[var(--text-secondary)] backdrop-blur-md">
+                    D2Q9 · {gridSpec.width}×{gridSpec.height}
+                  </span>
+                )}
+                {stats?.touchesBorder ? (
+                  <span className="flex items-center gap-1 rounded-md border border-[#EF4444]/45 bg-[#0A0F18]/90 px-2 py-1 text-[10px] font-medium text-[var(--status-danger)] backdrop-blur-md">
+                    <Icon name="alert" className="h-3 w-3 shrink-0" />
+                    Open contour — keep inside safe zone
                   </span>
                 ) : null}
               </div>
 
-              <button
-                type="button"
-                onClick={toggleSnap}
-                className={`mt-2 w-full rounded-lg py-1.5 text-[10px] font-medium transition ${
-                  snapFrozen
-                    ? 'bg-cyan-400/15 text-cyan-100 hover:bg-cyan-400/20'
-                    : 'bg-white/[0.06] text-slate-100 hover:bg-white/[0.1]'
-                }`}
-              >
-                {snapFrozen
-                  ? visionScene
-                    ? 'Return to live cam'
-                    : 'Unfreeze'
-                  : 'Snap & freeze'}
-              </button>
+              {/* Top-right tunnel controls: live c_d/c_l in fullscreen + Fullscreen Mode icon button */}
+              <div className="absolute right-3 top-3 flex items-center gap-1.5">
+                {isFullscreen ? (
+                  <>
+                    <div className="hidden items-center gap-2.5 rounded-md border border-[var(--border-default)] bg-[#0A0F18]/85 px-2.5 py-1 font-mono text-[11px] backdrop-blur-md sm:flex">
+                      <span className={`flex items-center gap-1.5 font-sans font-medium ${status.toneClass}`}>
+                        <span className={`h-1.5 w-1.5 rounded-full ${status.dotClass}`} />
+                        {status.label}
+                      </span>
+                      <span className="h-3 w-px bg-[var(--border-subtle)]" />
+                      <span className="telemetry-num text-[var(--text-secondary)]">
+                        c<sub>d</sub> <strong className="font-medium text-[var(--text-primary)]">{cdValue}</strong>
+                      </span>
+                      <span className="telemetry-num text-[var(--text-secondary)]">
+                        c<sub>l</sub> <strong className="font-medium text-[var(--text-primary)]">{clValue}</strong>
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={toggleSnap}
+                      title="Snap & freeze (Space)"
+                      className={`rounded-md border px-2.5 py-1 text-[11px] font-medium backdrop-blur-md transition-colors ${
+                        snapFrozen
+                          ? 'border-[var(--accent-cobalt-hi)] bg-[var(--accent-cobalt)] text-white'
+                          : 'border-[var(--border-default)] bg-[#0A0F18]/85 text-[var(--text-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)]'
+                      }`}
+                    >
+                      {snapFrozen ? 'Live' : 'Freeze'}
+                    </button>
+                  </>
+                ) : null}
 
-              <div className="mt-1.5 flex items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={pinBaseline}
-                  disabled={!pinReady}
-                  title={
-                    pinReady
-                      ? 'Pin settled Baseline A and draw the dotted ghost'
-                      : 'Freeze a settled, closed contour first'
-                  }
-                  className={`flex-1 rounded-lg py-1 text-[10px] font-medium transition ${
-                    pinReady
-                      ? 'bg-amber-300/10 text-amber-200 hover:bg-amber-300/20'
-                      : 'cursor-not-allowed text-slate-600'
-                  }`}
+                  onClick={toggleFullscreen}
+                  title={isFullscreen ? 'Exit fullscreen (F / Esc)' : 'Fullscreen mode (F)'}
+                  aria-label={isFullscreen ? 'Exit fullscreen' : 'Open fullscreen'}
+                  className="flex h-7 items-center gap-1.5 rounded-md border border-[var(--border-default)] bg-[#0A0F18]/85 px-2 text-[11px] font-medium text-[var(--text-primary)] backdrop-blur-md transition-colors hover:border-[var(--accent-cobalt-hi)] hover:bg-[var(--bg-elevated)]"
                 >
-                  Pin baseline A
+                  <Icon name={isFullscreen ? 'compress' : 'expand'} className="h-3.5 w-3.5 text-[var(--accent-cobalt-hi)]" />
+                  <span className="hidden sm:inline">{isFullscreen ? 'Exit' : 'Fullscreen'}</span>
                 </button>
-                {baseline ? (
-                  <button
-                    type="button"
-                    onClick={clearBaseline}
-                    className="rounded-lg px-2 py-1 text-[10px] text-slate-400 transition hover:bg-white/[0.05] hover:text-rose-200"
-                  >
-                    Clear
-                  </button>
-                ) : null}
               </div>
-
-              {snapFrozen ? (
-                <label className="mt-2 flex items-center gap-2 text-[9px] text-slate-500">
-                  Trim
-                  <input
-                    type="range"
-                    min={2}
-                    max={16}
-                    value={trimBrush}
-                    onChange={(event) => setTrimBrush(Number(event.target.value))}
-                    className="h-1 flex-1 accent-cyan-400"
-                  />
-                  <span className="w-4 text-right font-mono text-slate-300">{trimBrush}</span>
-                </label>
-              ) : null}
-
-              {baselineNote ? (
-                <p className="mt-1.5 text-[9px] leading-4 text-amber-300">{baselineNote}</p>
-              ) : null}
-
-              {baselineMetrics ? (
-                <div className="mt-2 border-t border-white/[0.06] pt-2">
-                  <p className="font-mono text-[9px] leading-4 text-slate-500">
-                    A: c_d {baselineMetrics.cd.toFixed(2)} · c_l {formatSigned(baselineMetrics.cl)}
-                  </p>
-                  {compareReady ? (
-                    <>
-                      <div className="mt-1 flex items-center gap-4 font-mono text-[10px]">
-                        <span
-                          className={
-                            dragDeltaPct !== null && dragDeltaPct < -0.5
-                              ? 'text-emerald-300'
-                              : dragDeltaPct !== null && dragDeltaPct > 0.5
-                                ? 'text-amber-300'
-                                : 'text-slate-300'
-                          }
-                        >
-                          {formatDeltaPct(dragDeltaPct)} drag
-                        </span>
-                        <span
-                          className={
-                            liftDeltaPct !== null && liftDeltaPct > 0.5
-                              ? 'text-emerald-300'
-                              : liftDeltaPct !== null && liftDeltaPct < -0.5
-                                ? 'text-amber-300'
-                                : 'text-slate-300'
-                          }
-                        >
-                          {formatDeltaPct(liftDeltaPct)} lift
-                        </span>
-                      </div>
-                      <p
-                        className={`mt-1 text-[9px] ${
-                          matchedScale ? 'text-emerald-300' : 'text-amber-300'
-                        }`}
-                      >
-                        {matchedScale
-                          ? 'Matched scale'
-                          : `Scale mismatch (ΔB ${
-                              scaleDeltaPct >= 0 ? '+' : '−'
-                            }${Math.abs(scaleDeltaPct).toFixed(1)} pts)`}
-                      </p>
-                    </>
-                  ) : (
-                    <p className="mt-1 text-[9px] text-slate-500">
-                      {snapFrozen ? 'Settling B…' : 'Hold prototype B to compare.'}
-                    </p>
-                  )}
-                </div>
-              ) : null}
             </div>
           </div>
-        </aside>
-      ) : (
-        <button
-          type="button"
-          onClick={() => setRightOpen(true)}
-          className="hud-panel pointer-events-auto absolute right-4 top-4 z-20 flex items-center gap-2 px-3 py-2 text-[11px] text-slate-200"
-        >
-          <Icon name="gauge" className="h-3.5 w-3.5 text-cyan-300" />
-          Results
-        </button>
+
+          <FlowOverlay
+            viewMode={viewMode}
+            probe={probe}
+            snapFrozen={snapFrozen}
+            pinReady={pinReady}
+            baselinePinned={baseline !== null}
+            onToggleSnap={toggleSnap}
+            onPinBaseline={pinBaseline}
+            onFlush={flush}
+          />
+
+          <div className="mt-2 w-full">
+            <ForceTraceChart
+              tab={analysisTab}
+              onTabChange={handleAnalysisTab}
+              series={snapshot?.forceSeries ?? []}
+              spectrum={snapshot?.spectrum ?? []}
+              surfaceCp={snapshot?.surfaceCp ?? []}
+              surfaceFeatures={snapshot?.surfaceFeatures ?? []}
+              wakeRake={snapshot?.wakeRake ?? null}
+              sweepPoints={sweepPoints}
+              sweepKind={sweepKind ?? lastSweepKind}
+              baseline={baseline}
+              settled={Boolean(snapshot?.settled)}
+              regimeState={regimeState}
+              settledCd={snapshot?.settledCd ?? 0}
+              instCd={snapshot && stats && stats.areaPx > 0 ? snapshot.cd : null}
+              settledCl={snapshot?.settledCl ?? 0}
+              instCl={snapshot && stats && stats.areaPx > 0 ? snapshot.cl : null}
+              clRms={snapshot?.wakeUnsteadiness ?? 0}
+              strouhal={snapshot?.strouhal ?? null}
+              onExportCsv={handleExportCsv}
+              onExportSweepCsv={handleExportSweepCsv}
+            />
+          </div>
+        </section>
+
+        <RightPanel
+          open={rightOpen}
+          onClose={() => setRightOpen(false)}
+          status={status}
+          activeSceneLabel={activeScene.label}
+          isCylinderScene={scene === 'cylinder'}
+          visionScene={visionScene}
+          sourceBadge={sourceBadge}
+          isDemoFeed={isDemoFeed}
+          cdValue={cdValue}
+          instCdValue={instCdValue}
+          clValue={clValue}
+          instClValue={instClValue}
+          clRmsValue={wakeValue}
+          observedPeriods={snapshot?.observedPeriods ?? 0}
+          blockage={blockage}
+          reValue={reValue}
+          reynolds={snapshot?.reynolds ?? 0}
+          inletSpeed={inletSpeed}
+          iouPct={iouPct}
+          maskMotionExceeds={Boolean(stats && stats.maskIoUDelta > PHYSICS.maskMotionThreshold)}
+          componentCount={stats?.componentCount ?? 0}
+          touchesBorder={Boolean(stats?.touchesBorder)}
+          settledWindow={settledWindow}
+          wakeValue={wakeValue}
+          strouhalValue={strouhalValue}
+          strouhalNum={snapshot?.strouhal ?? null}
+          ldValue={ldValue}
+          wakeRakeCd={snapshot?.wakeRake ? snapshot.wakeRake.cdWake : null}
+          forceValue={forceValue}
+          forceYValue={forceYValue}
+          displayAreaPx={
+            displaySilhouette ? displaySilhouette.areaPx : stats ? stats.areaPx : null
+          }
+          snapFrozen={snapFrozen}
+          onToggleSnap={toggleSnap}
+          pinReady={pinReady}
+          onPinBaseline={pinBaseline}
+          baseline={baseline}
+          onClearBaseline={clearBaseline}
+          onExportReport={handleExportReport}
+          trimBrush={trimBrush}
+          onTrimBrushChange={setTrimBrush}
+          baselineNote={baselineNote}
+          baselineMetrics={baselineMetrics}
+          compareReady={compareReady}
+          dragDeltaPct={dragDeltaPct}
+          liftDeltaPct={liftDeltaPct}
+          matchedScale={matchedScale}
+          scaleDeltaPct={scaleDeltaPct}
+          formatSigned={formatSigned}
+          formatDeltaPct={formatDeltaPct}
+          timelineMax={timelineMax}
+          timelineT={timelineT}
+          timelinePct={timelinePct}
+          stepsLabel={stepsLabel}
+          scopeOpen={scopeOpen}
+          onToggleScope={setScopeOpen}
+        />
+        </div>
       )}
 
-      {/* ------------------------------------------------------------ bottom dock */}
-      <div className="pointer-events-auto absolute inset-x-0 bottom-0 z-20">
-        <div className="border-t border-white/[0.08] bg-[#050c16]/92 backdrop-blur-xl">
-          <div className="flex flex-col gap-2 px-4 py-2.5">
-            <div className="flex items-center gap-3">
-              <div className="hidden items-center gap-2 pr-2 lg:flex">
-                <img
-                  src="/logo.png"
-                  alt=""
-                  width={28}
-                  height={28}
-                  className="h-7 w-7 rounded-lg object-cover ring-1 ring-white/10"
-                />
-                <div className="leading-tight">
-                  <p className="text-[11px] font-semibold tracking-tight text-slate-100">
-                    Aer<span className="text-cyan-300">vexel</span>
-                  </p>
-                  <p className="font-mono text-[7px] uppercase tracking-[0.18em] text-slate-500">
-                    2D lattice wind tunnel
-                  </p>
-                </div>
-              </div>
-
-              <div className="min-w-0 flex-1">
-                <div className="flex justify-between font-mono text-[8px] uppercase tracking-[0.08em] text-slate-600">
-                  {Array.from({ length: timelineMax + 1 }, (_, index) => (
-                    <span key={index}>{index}</span>
-                  ))}
-                </div>
-                <div className="relative mt-1.5 h-px bg-white/[0.08]">
-                  <div
-                    className="absolute inset-y-0 left-0 bg-gradient-to-r from-cyan-500/50 to-cyan-300"
-                    style={{ width: `${timelinePct}%` }}
-                  />
-                  <span
-                    className="absolute top-1/2 h-1.5 w-px -translate-y-1/2 bg-white/25"
-                    style={{ left: '25%' }}
-                    title="Settling gate t* 2"
-                  />
-                  <span
-                    className="absolute top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#050c16] bg-cyan-300"
-                    style={{ left: `${timelinePct}%` }}
-                  />
-                </div>
-              </div>
-
-              <span className="rounded-md bg-cyan-400/15 px-2 py-1 font-mono text-[10px] tabular-nums text-cyan-200">
-                t* {timelineT.toFixed(2)}
-              </span>
-              <span className="hidden font-mono text-[10px] tabular-nums text-slate-500 sm:inline">
-                {stepsLabel} steps
-              </span>
-            </div>
-
-            <div className="grid grid-cols-4 gap-1.5 lg:grid-cols-8">
-              <DockTile
-                icon="snowflake"
-                label={snapFrozen ? 'Return live' : 'Snap freeze'}
-                meta={snapFrozen ? 'frozen' : 'space'}
-                active={snapFrozen}
-                onClick={toggleSnap}
-              />
-              <DockTile
-                icon="pin"
-                label="Pin A"
-                meta={pinReady ? 'ready' : 'wait'}
-                active={baseline !== null}
-                disabled={!pinReady}
-                onClick={pinBaseline}
-              />
-              <DockTile
-                icon="refresh"
-                label="Flush"
-                meta="reset flow"
-                onClick={flush}
-              />
-              <DockTile
-                icon={paused ? 'play' : 'pause'}
-                label={paused ? 'Resume' : 'Pause'}
-                meta={paused ? 'paused' : 'running'}
-                active={paused}
-                onClick={togglePause}
-              />
-              <DockTile
-                icon="grid"
-                label="Lattice"
-                meta={gridVisible ? 'visible' : 'hidden'}
-                active={gridVisible}
-                onClick={toggleGrid}
-              />
-              <DockTile
-                icon="eye"
-                label={viewMode === 'smoke-vorticity' ? 'Smoke' : 'Wake'}
-                meta={viewMode === 'smoke-vorticity' ? 'vorticity' : 'velocity'}
-                active={viewMode === 'velocity-wake'}
-                onClick={() =>
-                  handleView(viewMode === 'smoke-vorticity' ? 'velocity-wake' : 'smoke-vorticity')
-                }
-              />
-              <DockTile
-                icon="target"
-                label="Calibrate"
-                meta={visionScene ? 'empty desk' : 'n/a'}
-                disabled={!visionScene}
-                onClick={calibrate}
-              />
-              <DockTile
-                icon="brush"
-                label="Clear A"
-                meta={baseline ? 'remove pin' : 'none'}
-                disabled={!baseline}
-                onClick={clearBaseline}
-              />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {boot.status === 'probing' ? (
-        <div className="absolute inset-0 z-50 flex items-center justify-center bg-[#070e19]">
-          <div className="flex items-center gap-3">
-            <span className="h-2 w-2 animate-pulse rounded-full bg-cyan-400" />
-            <p className="font-mono text-xs tracking-wide text-slate-400">
+      {tunnelMode === '2d' && boot.status === 'probing' ? (
+        <div className="absolute inset-0 z-50 flex items-center justify-center bg-[var(--bg-viewport)]">
+          <div className="flex items-center gap-3 rounded-full border border-[var(--border-default)] bg-[var(--bg-surface)] px-5 py-3 shadow-2xl">
+            <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-[var(--accent-cobalt-hi)]" />
+            <p className="font-mono text-xs tracking-wide text-[var(--text-secondary)]">
               Probing WebGL2 float MRT…
             </p>
           </div>
         </div>
       ) : null}
 
-      {boot.status === 'blocked' ? (
-        <div className="absolute inset-0 z-50 flex items-center justify-center bg-[#070e19]/95 p-6">
-          <section className="w-full max-w-lg rounded-3xl bg-rose-950/25 p-6 ring-1 ring-rose-400/20 backdrop-blur">
-            <h1 className="text-sm font-semibold text-rose-200">
+      {tunnelMode === '2d' && boot.status === 'blocked' ? (
+        <div className="absolute inset-0 z-50 flex items-center justify-center bg-[#05070B]/95 p-6">
+          <section className="w-full max-w-lg rounded-2xl border border-[#EF4444]/35 bg-[var(--bg-surface)] p-6 shadow-2xl backdrop-blur-xl">
+            <h1 className="text-sm font-semibold text-[var(--status-danger)]">
               Boot blocked — Aervexel will not render a silent black canvas.
             </h1>
-            <ul className="mt-3 list-disc space-y-1 pl-5 text-xs leading-5 text-rose-100/90">
+            <ul className="mt-3 list-disc space-y-1 pl-5 text-xs leading-5 text-[var(--text-primary)]">
               {boot.failures.map((failure) => (
                 <li key={failure}>{failure}</li>
               ))}
             </ul>
-            <p className="mt-3 text-xs leading-5 text-rose-200/70">
+            <p className="mt-3 text-xs leading-5 text-[var(--text-secondary)]">
               Enable hardware acceleration, update the browser or GPU driver, or switch to a desktop
               Chrome/Edge/Firefox build. The solver requires float render targets, 4 MRT
               attachments, and a complete RGBA32F framebuffer.
