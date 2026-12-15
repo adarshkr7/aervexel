@@ -239,6 +239,38 @@ export function initHeroStreamlines(canvas: HTMLCanvasElement): () => void {
   const coreLayer = document.createElement('canvas');
   const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
 
+  interface FlowTracer {
+    x: number;
+    y: number;
+    prevX: number;
+    prevY: number;
+    speed: number;
+    alpha: number;
+    life: number;
+    maxLife: number;
+  }
+
+  const tracerRng = createRng(90317);
+  const tracers: FlowTracer[] = Array.from({ length: 42 }, () => ({
+    x: tracerRng(),
+    y: tracerRng(),
+    prevX: 0,
+    prevY: 0,
+    speed: 0.14 + tracerRng() * 0.14,
+    alpha: 0.25 + tracerRng() * 0.45,
+    life: tracerRng() * 100,
+    maxLife: 80 + tracerRng() * 90,
+  }));
+
+  const resetTracer = (t: FlowTracer, fromEdge: boolean): void => {
+    t.x = fromEdge ? -0.02 : tracerRng() * 0.9;
+    t.y = 0.08 + tracerRng() * 0.84;
+    t.prevX = t.x;
+    t.prevY = t.y;
+    t.life = 0;
+    t.maxLife = 80 + tracerRng() * 90;
+  };
+
   let width = 0;
   let height = 0;
   let dpr = 1;
@@ -260,7 +292,7 @@ export function initHeroStreamlines(canvas: HTMLCanvasElement): () => void {
     paintLayer(coreLayer, strands, width, height, dpr, true);
   };
 
-  const compositeFrame = (elapsedSec: number): void => {
+  const compositeFrame = (elapsedSec: number, dtSec: number): void => {
     if (width === 0 || height === 0) {
       return;
     }
@@ -268,7 +300,7 @@ export function initHeroStreamlines(canvas: HTMLCanvasElement): () => void {
     const phase = ((elapsedSec % HERO_LOOP_SECONDS) / HERO_LOOP_SECONDS) * Math.PI * 2;
     const driftX = Math.sin(phase) * 8;
     const driftY = Math.cos(phase) * 5;
-    const coreAlpha = 0.8 + 0.2 * Math.sin(phase);
+    const coreAlpha = 0.84 + 0.16 * Math.sin(phase);
 
     ctx.clearRect(0, 0, width, height);
     ctx.globalAlpha = 1;
@@ -276,6 +308,42 @@ export function initHeroStreamlines(canvas: HTMLCanvasElement): () => void {
 
     ctx.globalAlpha = coreAlpha;
     ctx.drawImage(coreLayer, driftX, driftY, width, height);
+
+    if (!reducedMotionQuery.matches && dtSec > 0) {
+      const scale = Math.max(width, height);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.lineCap = 'round';
+      ctx.lineWidth = 1.6;
+      for (let i = 0; i < tracers.length; i += 1) {
+        const t = tracers[i];
+        t.prevX = t.x;
+        t.prevY = t.y;
+        const [vx, vy] = sampleHeroVelocity((t.x * width) / scale, (t.y * height) / scale);
+        t.x += vx * t.speed * dtSec;
+        t.y += vy * t.speed * dtSec * (width / Math.max(1, height));
+        t.life += 1;
+
+        if (t.x > 1.04 || t.y < -0.05 || t.y > 1.05 || t.life > t.maxLife) {
+          resetTracer(t, true);
+          continue;
+        }
+
+        const fadeIn = Math.min(1, t.life / 14);
+        const fadeOut = Math.min(1, (t.maxLife - t.life) / 18);
+        const tailX = t.x - vx * 0.022;
+        const tailY = t.y - vy * 0.022 * (width / Math.max(1, height));
+
+        ctx.globalAlpha = t.alpha * fadeIn * fadeOut;
+        ctx.strokeStyle = 'rgb(168, 210, 242)';
+        ctx.beginPath();
+        ctx.moveTo(tailX * width, tailY * height);
+        ctx.lineTo(t.x * width, t.y * height);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     ctx.globalAlpha = 1;
   };
 
@@ -284,10 +352,11 @@ export function initHeroStreamlines(canvas: HTMLCanvasElement): () => void {
       rafId = 0;
       return;
     }
-    // Cap gently at ~30 fps for silky slow drift with minimal compositor work
-    if (now - lastDrawMs >= 32) {
+    const elapsed = now - lastDrawMs;
+    if (elapsed >= 24) {
+      const dtSec = Math.min(0.06, elapsed / 1000);
       lastDrawMs = now;
-      compositeFrame((now - startMs) / 1000);
+      compositeFrame((now - startMs) / 1000, dtSec);
     }
     rafId = window.requestAnimationFrame(tick);
   };
@@ -298,12 +367,13 @@ export function initHeroStreamlines(canvas: HTMLCanvasElement): () => void {
       rafId = 0;
     }
     if (reducedMotionQuery.matches) {
-      compositeFrame(3.2);
+      compositeFrame(3.2, 0);
       return;
     }
     if (isVisible) {
       startMs = performance.now();
-      compositeFrame(0);
+      lastDrawMs = startMs;
+      compositeFrame(0, 0);
       rafId = window.requestAnimationFrame(tick);
     }
   };
@@ -328,9 +398,9 @@ export function initHeroStreamlines(canvas: HTMLCanvasElement): () => void {
     resizeTimer = window.setTimeout(() => {
       rebuildBuffers();
       if (reducedMotionQuery.matches) {
-        compositeFrame(3.2);
+        compositeFrame(3.2, 0);
       } else if (isVisible) {
-        compositeFrame((performance.now() - startMs) / 1000);
+        compositeFrame((performance.now() - startMs) / 1000, 0);
       }
     }, 120);
   };
