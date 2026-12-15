@@ -433,11 +433,10 @@ a {
   position: relative;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  min-height: 510px;
+  min-height: 620px;
   border-radius: var(--radius-lg);
   border: 1px solid rgba(255, 255, 255, 0.85);
-  background: #dfe7f2;
+  background: linear-gradient(180deg, #e1e8f2 0%, #d2dceb 100%);
   overflow: hidden;
   box-shadow:
     0 24px 64px rgba(16, 32, 56, 0.1),
@@ -454,57 +453,65 @@ a {
     inset 0 1px 0 rgba(255, 255, 255, 0.96);
 }
 
-.visual-card-bg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center bottom;
-  pointer-events: none;
-}
-
-.visual-card::after {
-  content: '';
-  position: absolute;
-  inset: 0 0 42%;
-  background: linear-gradient(
-    180deg,
-    rgba(225, 233, 244, 0.94) 0%,
-    rgba(225, 233, 244, 0.72) 55%,
-    rgba(225, 233, 244, 0) 100%
-  );
-  pointer-events: none;
-}
-
-.visual-card-content {
+.visual-card-head {
   position: relative;
   z-index: 2;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  height: 100%;
-  padding: 38px 36px 34px;
+  padding: 36px 36px 8px;
+  flex-shrink: 0;
 }
 
-.visual-card-content h3 {
-  margin: 0 0 14px;
+.visual-card-head h3 {
+  margin: 0 0 12px;
   font-size: 27px;
   font-weight: 400;
   letter-spacing: -0.02em;
   color: var(--ink);
 }
 
-.visual-card-content p {
+.visual-card-head p {
   margin: 0;
-  max-width: 350px;
+  max-width: 360px;
   font-size: 14px;
   line-height: 1.65;
   color: var(--ink-body);
 }
 
-.visual-card-content .btn-dark {
-  margin-top: auto;
+.visual-card-media {
+  position: relative;
+  flex: 1;
+  min-height: 360px;
+  overflow: hidden;
+}
+
+.visual-card-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 72%;
+  mask-image: linear-gradient(
+    180deg,
+    transparent 0%,
+    #000 12%,
+    #000 88%,
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    180deg,
+    transparent 0%,
+    #000 12%,
+    #000 88%,
+    transparent 100%
+  );
+  pointer-events: none;
+}
+
+.visual-card-foot {
+  position: relative;
+  z-index: 2;
+  padding: 6px 36px 32px;
+  flex-shrink: 0;
 }
 
 /* Proof Strip */
@@ -906,11 +913,19 @@ a {
   }
 
   .visual-card {
-    min-height: 440px;
+    min-height: 540px;
   }
 
-  .visual-card-content {
-    padding: 28px 24px;
+  .visual-card-head {
+    padding: 28px 24px 6px;
+  }
+
+  .visual-card-media {
+    min-height: 300px;
+  }
+
+  .visual-card-foot {
+    padding: 6px 24px 26px;
   }
 
   .proof-grid {
