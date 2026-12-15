@@ -92,12 +92,12 @@ export function TopBar({
           title="Aervexel home"
           className="group flex items-center gap-2 rounded-lg py-0.5 pr-1 transition-opacity hover:opacity-90"
         >
-          <div className="relative flex h-[30px] w-[30px] shrink-0 items-center justify-center overflow-hidden rounded-lg border border-white/75 bg-white/80 shadow-sm transition-colors group-hover:border-[var(--accent-cobalt)]">
+          <div className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white/85 shadow-sm">
             <img
               src="/logo.png"
               alt="Aervexel streamline mark"
-              width={30}
-              height={30}
+              width={40}
+              height={40}
               className="h-full w-full object-cover"
             />
           </div>

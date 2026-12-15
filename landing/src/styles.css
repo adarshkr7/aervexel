@@ -171,10 +171,9 @@ a {
 }
 
 .brand-logo {
-  width: 26px;
-  height: 26px;
-  border-radius: 6px;
-  border: 1px solid rgba(11, 18, 28, 0.14);
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
 }
 
 .brand-wordmark {
