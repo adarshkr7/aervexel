@@ -126,16 +126,16 @@ export function TopBar({
       <div
         role="group"
         aria-label="Simulation dimension"
-        className="flex shrink-0 items-center gap-0.5 rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-0.5"
+        className="flex h-9 shrink-0 items-center gap-0.5 rounded-full border border-white/75 bg-white/45 p-1 shadow-[inset_0_1px_2px_rgba(10,32,72,0.06)] backdrop-blur-md"
       >
         <button
           type="button"
           onClick={() => onTunnelModeChange('2d')}
           aria-pressed={tunnelMode === '2d'}
-          className={`whitespace-nowrap rounded-md px-2 py-1 text-[11px] font-medium transition-colors xl:px-2.5 ${
+          className={`flex h-7 items-center whitespace-nowrap rounded-full px-3 text-[12px] transition-all duration-150 ${
             tunnelMode === '2d'
-              ? 'bg-[var(--accent-cobalt-tint)] text-[var(--accent-cobalt-hi)] shadow-[inset_0_0_0_1px_rgba(59,130,246,0.45)]'
-              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              ? 'bg-white font-semibold text-[var(--text-primary)] shadow-[0_2px_8px_rgba(10,32,72,0.12)]'
+              : 'font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
           }`}
         >
           <span className="xl:hidden">2D</span>
@@ -145,10 +145,10 @@ export function TopBar({
           type="button"
           onClick={() => onTunnelModeChange('3d')}
           aria-pressed={tunnelMode === '3d'}
-          className={`whitespace-nowrap rounded-md px-2 py-1 text-[11px] font-medium transition-colors xl:px-2.5 ${
+          className={`flex h-7 items-center whitespace-nowrap rounded-full px-3 text-[12px] transition-all duration-150 ${
             tunnelMode === '3d'
-              ? 'bg-[var(--accent-cobalt-tint)] text-[var(--accent-cobalt-hi)] shadow-[inset_0_0_0_1px_rgba(59,130,246,0.45)]'
-              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              ? 'bg-white font-semibold text-[var(--text-primary)] shadow-[0_2px_8px_rgba(10,32,72,0.12)]'
+              : 'font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
           }`}
         >
           <span className="xl:hidden">3D CAD</span>
@@ -160,16 +160,16 @@ export function TopBar({
       {tunnelMode === '2d' ? (
         <nav
           aria-label="Tunnel view and resolution"
-          className="hidden min-w-0 items-center gap-1 rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-0.5 md:flex"
+          className="hidden h-9 min-w-0 items-center gap-0.5 rounded-full border border-white/75 bg-white/45 p-1 shadow-[inset_0_1px_2px_rgba(10,32,72,0.06)] backdrop-blur-md md:flex"
         >
           <button
             type="button"
             onClick={() => onViewChange('smoke-vorticity')}
             title="Smoke + Vorticity view (1)"
-            className={`whitespace-nowrap rounded-md px-2 py-1 text-[11px] font-medium transition-colors xl:px-2.5 ${
+            className={`flex h-7 items-center whitespace-nowrap rounded-full px-3 text-[12px] transition-all duration-150 ${
               viewMode === 'smoke-vorticity'
-                ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border-strong)]'
-                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                ? 'bg-white font-semibold text-[var(--text-primary)] shadow-[0_2px_8px_rgba(10,32,72,0.12)]'
+                : 'font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >
             <span className="2xl:hidden">Smoke</span>
@@ -180,10 +180,10 @@ export function TopBar({
             type="button"
             onClick={() => onViewChange('velocity-wake')}
             title="Velocity + Wake view (2)"
-            className={`whitespace-nowrap rounded-md px-2 py-1 text-[11px] font-medium transition-colors xl:px-2.5 ${
+            className={`flex h-7 items-center whitespace-nowrap rounded-full px-3 text-[12px] transition-all duration-150 ${
               viewMode === 'velocity-wake'
-                ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border-strong)]'
-                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                ? 'bg-white font-semibold text-[var(--text-primary)] shadow-[0_2px_8px_rgba(10,32,72,0.12)]'
+                : 'font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >
             <span className="2xl:hidden">Velocity</span>
@@ -194,10 +194,10 @@ export function TopBar({
             type="button"
             onClick={() => onViewChange('pressure-cp')}
             title="Pressure coefficient c_p view (3)"
-            className={`whitespace-nowrap rounded-md px-2 py-1 text-[11px] font-medium transition-colors xl:px-2.5 ${
+            className={`flex h-7 items-center whitespace-nowrap rounded-full px-3 text-[12px] transition-all duration-150 ${
               viewMode === 'pressure-cp'
-                ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border-strong)]'
-                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                ? 'bg-white font-semibold text-[var(--text-primary)] shadow-[0_2px_8px_rgba(10,32,72,0.12)]'
+                : 'font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >
             <span className="xl:hidden">
@@ -208,7 +208,7 @@ export function TopBar({
             </span>
           </button>
 
-          <span aria-hidden="true" className="mx-0.5 h-3.5 w-px bg-[var(--border-subtle)]" />
+          <span aria-hidden="true" className="mx-1 h-4 w-px bg-[var(--border-default)]" />
 
           <button
             type="button"
@@ -218,7 +218,7 @@ export function TopBar({
                 ? 'Cycle grid (256×128 / 384×192 / 512×256 / 768×384)'
                 : 'Cycle grid (256×128 / 384×192 / 512×256)'
             }
-            className="telemetry-num flex items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-1 text-[11px] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-elevated)]"
+            className="telemetry-num flex h-7 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[12px] font-medium text-[var(--text-primary)] transition-colors hover:bg-white/75"
           >
             <span
               className={`h-1.5 w-1.5 rounded-full ${
@@ -227,7 +227,7 @@ export function TopBar({
                   : gridId === 'fine'
                     ? 'bg-[var(--status-warn)]'
                     : gridId === 'standard'
-                      ? 'bg-[var(--accent-cobalt-hi)]'
+                      ? 'bg-[var(--accent-cobalt)]'
                       : 'bg-[var(--status-settled)]'
               }`}
             />
@@ -240,10 +240,10 @@ export function TopBar({
             title="Toggle lattice overlay (G)"
             aria-label="Toggle lattice overlay"
             aria-pressed={gridVisible}
-            className={`flex items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
+            className={`flex h-7 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[12px] font-medium transition-all duration-150 ${
               gridVisible
-                ? 'bg-[var(--accent-cobalt-tint)] text-[var(--accent-cobalt-hi)]'
-                : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]'
+                ? 'bg-white text-[var(--accent-cobalt)] shadow-[0_2px_6px_rgba(10,32,72,0.1)]'
+                : 'text-[var(--text-secondary)] hover:bg-white/60 hover:text-[var(--text-primary)]'
             }`}
           >
             <Icon name="grid" className="h-3.5 w-3.5" />
@@ -253,13 +253,13 @@ export function TopBar({
           <button
             type="button"
             onClick={onToggleParticles}
-            title="Toggle 2,048 GPU Lagrangian tracer particles (T)"
+            title="Toggle 4,096 GPU Lagrangian tracer particles (T)"
             aria-label="Toggle Lagrangian tracer particles"
             aria-pressed={particlesEnabled}
-            className={`flex items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
+            className={`flex h-7 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[12px] font-medium transition-all duration-150 ${
               particlesEnabled
-                ? 'bg-[#10B981]/15 text-[var(--status-settled)]'
-                : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]'
+                ? 'bg-white text-[var(--accent-cobalt)] shadow-[0_2px_6px_rgba(10,32,72,0.1)]'
+                : 'text-[var(--text-secondary)] hover:bg-white/60 hover:text-[var(--text-primary)]'
             }`}
           >
             <Icon name="wave" className="h-3.5 w-3.5" />
@@ -267,29 +267,29 @@ export function TopBar({
           </button>
         </nav>
       ) : (
-        <div className="hidden items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1 font-mono text-[10px] text-[var(--text-secondary)] xl:flex">
-          <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent-cobalt-hi)]" />
+        <div className="hidden h-9 items-center gap-2 rounded-full border border-white/75 bg-white/55 px-3.5 text-[12px] font-medium text-[var(--text-secondary)] shadow-sm backdrop-blur-md xl:flex">
+          <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent-cobalt)]" />
           <span>WebGPU D3Q19 RR-LBM · A-A In-Place</span>
         </div>
       )}
 
       {/* Right: Status + Quick Controls + Docs + Mobile Results drawer */}
-      <div className="flex shrink-0 items-center gap-1.5 lg:pr-4">
-        <div className="hidden h-7 items-center gap-2 whitespace-nowrap rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 sm:flex">
+      <div className="flex shrink-0 items-center gap-2 lg:pr-4">
+        <div className="hidden h-9 items-center gap-2.5 whitespace-nowrap rounded-full border border-white/75 bg-white/55 px-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] backdrop-blur-md sm:flex">
           <span
-            className={`telemetry-num flex min-w-[144px] items-center gap-1.5 text-[11px] font-medium ${status.toneClass}`}
+            className={`telemetry-num flex min-w-[134px] items-center gap-1.5 text-[12px] font-medium ${status.toneClass}`}
           >
             <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${status.dotClass}`} />
-            <span className="truncate">{status.label}</span>
+            <span>{status.label}</span>
           </span>
-          <span className="h-3 w-px shrink-0 bg-[var(--border-subtle)]" />
-          <span className="telemetry-num inline-block w-[58px] text-right text-[11px] text-[var(--text-secondary)]">
+          <span className="h-3.5 w-px shrink-0 bg-[var(--border-default)]" />
+          <span className="telemetry-num inline-block w-[58px] text-right text-[12px] font-medium text-[var(--text-primary)]">
             {fps !== null ? Math.round(fps) : '—'} FPS
           </span>
           {mcellsPerSec !== null ? (
             <>
-              <span className="hidden h-3 w-px shrink-0 bg-[var(--border-subtle)] 2xl:block" />
-              <span className="telemetry-num hidden w-[78px] text-right text-[11px] text-[var(--accent-cobalt-hi)] 2xl:inline-block">
+              <span className="hidden h-3.5 w-px shrink-0 bg-[var(--border-default)] 2xl:block" />
+              <span className="telemetry-num hidden w-[78px] text-right text-[12px] font-semibold text-[var(--accent-cobalt)] 2xl:inline-block">
                 {mcellsPerSec.toFixed(1)} Mc/s
               </span>
             </>
@@ -299,79 +299,81 @@ export function TopBar({
         <a
           href="/docs/index.html"
           title="Aervexel field guide & documentation"
-          className="hidden h-7 items-center rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] px-2 text-[11px] font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] sm:inline-flex"
+          className="hidden h-9 items-center rounded-full border border-white/75 bg-white/60 px-3.5 text-[12px] font-medium text-[var(--text-primary)] shadow-[0_2px_8px_rgba(10,32,72,0.06)] backdrop-blur-md transition-all hover:bg-white sm:inline-flex"
         >
           Docs
         </a>
 
-        <button
-          type="button"
-          data-scope-trigger
-          onClick={() => onToggleScope(!scopeOpen)}
-          title={tunnelMode === '3d' ? '3D physics scope & shortcuts' : '2D physics scope & shortcuts'}
-          aria-label="Physics scope and shortcuts"
-          aria-expanded={scopeOpen}
-          className={`flex h-7 w-7 items-center justify-center rounded-md border transition-colors ${
-            scopeOpen
-              ? 'border-[#3B82F6]/55 bg-[var(--accent-cobalt-tint)] text-[var(--accent-cobalt-hi)]'
-              : 'border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]'
-          }`}
-        >
-          <Icon name="info" className="h-3.5 w-3.5" />
-        </button>
+        <div className="flex h-9 items-center gap-0.5 rounded-full border border-white/75 bg-white/45 p-1 shadow-[inset_0_1px_2px_rgba(10,32,72,0.06)] backdrop-blur-md">
+          <button
+            type="button"
+            data-scope-trigger
+            onClick={() => onToggleScope(!scopeOpen)}
+            title={tunnelMode === '3d' ? '3D physics scope & shortcuts' : '2D physics scope & shortcuts'}
+            aria-label="Physics scope and shortcuts"
+            aria-expanded={scopeOpen}
+            className={`flex h-7 w-7 items-center justify-center rounded-full transition-all ${
+              scopeOpen
+                ? 'bg-white text-[var(--accent-cobalt)] shadow-sm'
+                : 'text-[var(--text-secondary)] hover:bg-white/70 hover:text-[var(--text-primary)]'
+            }`}
+          >
+            <Icon name="info" className="h-3.5 w-3.5" />
+          </button>
 
-        <button
-          type="button"
-          onClick={onTogglePause}
-          title={paused ? 'Resume simulation (P)' : 'Pause simulation (P)'}
-          aria-label={paused ? 'Resume simulation' : 'Pause simulation'}
-          aria-pressed={paused}
-          className={`flex h-7 w-7 items-center justify-center rounded-md border transition-colors ${
-            paused
-              ? 'border-[#EF4444]/50 bg-[#EF4444]/15 text-[var(--status-danger)]'
-              : 'border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]'
-          }`}
-        >
-          <Icon name={paused ? 'play' : 'pause'} className="h-3.5 w-3.5" />
-        </button>
+          <button
+            type="button"
+            onClick={onTogglePause}
+            title={paused ? 'Resume simulation (P)' : 'Pause simulation (P)'}
+            aria-label={paused ? 'Resume simulation' : 'Pause simulation'}
+            aria-pressed={paused}
+            className={`flex h-7 w-7 items-center justify-center rounded-full transition-all ${
+              paused
+                ? 'bg-[#DC2626] text-white shadow-sm'
+                : 'text-[var(--text-secondary)] hover:bg-white/70 hover:text-[var(--text-primary)]'
+            }`}
+          >
+            <Icon name={paused ? 'play' : 'pause'} className="h-3.5 w-3.5" />
+          </button>
 
-        <button
-          type="button"
-          onClick={onCopyLabLink}
-          title="Copy reproducible URL with active solver parameters"
-          aria-label="Copy reproducible lab link"
-          className={`hidden h-7 items-center gap-1 rounded-md border px-2 text-[11px] font-medium transition-colors sm:flex ${
-            copiedLink
-              ? 'border-[#10B981]/50 bg-[#10B981]/15 text-[var(--status-settled)]'
-              : 'border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]'
-          }`}
-        >
-          <Icon name={copiedLink ? 'check' : 'link'} className="h-3.5 w-3.5 shrink-0" />
-          <span className="hidden min-w-[66px] text-center xl:inline">{copiedLink ? 'Copied' : 'Copy Link'}</span>
-        </button>
+          <button
+            type="button"
+            onClick={onCopyLabLink}
+            title="Copy reproducible URL with active solver parameters"
+            aria-label="Copy reproducible lab link"
+            className={`hidden h-7 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-medium transition-all sm:flex ${
+              copiedLink
+                ? 'bg-[var(--status-settled)] text-white shadow-sm'
+                : 'text-[var(--text-primary)] hover:bg-white/75'
+            }`}
+          >
+            <Icon name={copiedLink ? 'check' : 'link'} className="h-3.5 w-3.5 shrink-0" />
+            <span className="hidden min-w-[64px] text-center xl:inline">{copiedLink ? 'Copied' : 'Copy Link'}</span>
+          </button>
 
-        <button
-          type="button"
-          onClick={onFlush}
-          title="Flush flow (R)"
-          aria-label="Flush flow"
-          className="hidden h-7 w-7 items-center justify-center rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] sm:flex"
-        >
-          <Icon name="refresh" className="h-3.5 w-3.5" />
-        </button>
+          <button
+            type="button"
+            onClick={onFlush}
+            title="Flush flow (R)"
+            aria-label="Flush flow"
+            className="hidden h-7 w-7 items-center justify-center rounded-full text-[var(--text-secondary)] transition-all hover:bg-white/70 hover:text-[var(--text-primary)] sm:flex"
+          >
+            <Icon name="refresh" className="h-3.5 w-3.5" />
+          </button>
+        </div>
 
         <button
           type="button"
           onClick={onToggleRight}
           aria-label="Toggle telemetry panel"
           aria-expanded={rightOpen}
-          className={`flex h-7 items-center gap-1.5 rounded-md border px-2 text-[11px] font-medium transition-colors lg:hidden ${
+          className={`flex h-9 items-center gap-1.5 rounded-full border border-white/75 px-3 text-[12px] font-medium backdrop-blur-md transition-all lg:hidden ${
             rightOpen
-              ? 'border-[#3B82F6]/50 bg-[var(--accent-cobalt-tint)] text-[var(--accent-cobalt-hi)]'
-              : 'border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+              ? 'bg-white text-[var(--accent-cobalt)] shadow-sm'
+              : 'bg-white/60 text-[var(--text-primary)] hover:bg-white'
           }`}
         >
-          <Icon name="gauge" className="h-3.5 w-3.5 text-[var(--accent-cobalt-hi)]" />
+          <Icon name="gauge" className="h-3.5 w-3.5 text-[var(--accent-cobalt)]" />
           <span className="hidden sm:inline">Results</span>
         </button>
       </div>
