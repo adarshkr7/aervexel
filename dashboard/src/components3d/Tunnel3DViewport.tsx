@@ -12,6 +12,7 @@ import type {
 } from '../types/simulation3d';
 import { transformCadToTunnel } from '../engine3d/cadMetrics';
 import { Icon } from '../components/Icons';
+import type { StatusInfo } from '../components/TopBar';
 
 function sampleColormap(t: number, mode: 'cp' | 'speed' | 'vorticity'): [number, number, number] {
   const c = Math.max(0, Math.min(1, t));
@@ -58,6 +59,66 @@ function sampleColormap(t: number, mode: 'cp' | 'speed' | 'vorticity'): [number,
   return [0.33 + 0.65 * u, 0.93 - 0.2 * u, 0.93 - 0.65 * u];
 }
 
+/** Allocates lazily-increased dynamic vertex arrays; never re-allocates per frame. */
+const VERTEX_GROWTH_STEP = 1 << 15;
+
+/**
+ * Writes a fixed-length attribute, reusing the existing buffer when the vertex
+ * count already matches. Used for geometry that keeps a constant vertex count
+ * but changes position (CAD transforms), where a fresh `BufferAttribute` per
+ * update would leave the old GL buffer behind.
+ */
+function writeFixedAttribute(
+  geometry: THREE.BufferGeometry,
+  name: 'position' | 'normal' | 'color',
+  data: Float32Array,
+): void {
+  const existing = geometry.getAttribute(name) as THREE.BufferAttribute | undefined;
+  if (existing && existing.array.length === data.length) {
+    (existing.array as Float32Array).set(data);
+    existing.needsUpdate = true;
+    return;
+  }
+  const attr = new THREE.BufferAttribute(data.slice(), 3);
+  attr.setUsage(THREE.DynamicDrawUsage);
+  geometry.setAttribute(name, attr);
+}
+
+function writeVertexData(
+  geometry: THREE.BufferGeometry,
+  positions: Float32Array,
+  colors: Float32Array,
+  usedFloats: number,
+): void {
+  const target = geometry.getAttribute('position') as THREE.BufferAttribute | undefined;
+  const colorTarget = geometry.getAttribute('color') as THREE.BufferAttribute | undefined;
+  if (!target || !colorTarget || target.array.length < usedFloats || colorTarget.array.length < usedFloats) {
+    let capacity =
+      Math.max(VERTEX_GROWTH_STEP, Math.ceil(usedFloats / VERTEX_GROWTH_STEP) * VERTEX_GROWTH_STEP);
+    // Keep capacity a whole number of vertices so `count` stays an integer.
+    capacity += (3 - (capacity % 3)) % 3;
+    const positionAttr = new THREE.BufferAttribute(new Float32Array(capacity), 3);
+    positionAttr.setUsage(THREE.DynamicDrawUsage);
+    const colorAttr = new THREE.BufferAttribute(new Float32Array(capacity), 3);
+    colorAttr.setUsage(THREE.DynamicDrawUsage);
+    geometry.setAttribute('position', positionAttr);
+    geometry.setAttribute('color', colorAttr);
+  }
+
+  const positionAttr = geometry.getAttribute('position') as THREE.BufferAttribute;
+  const colorAttr = geometry.getAttribute('color') as THREE.BufferAttribute;
+  (positionAttr.array as Float32Array).set(positions.subarray(0, usedFloats));
+  (colorAttr.array as Float32Array).set(colors.subarray(0, usedFloats));
+  positionAttr.needsUpdate = true;
+  colorAttr.needsUpdate = true;
+  geometry.setDrawRange(0, Math.floor(usedFloats / 3));
+  // A per-frame bounding-sphere rebuild is O(vertices); these overlays are
+  // always in (or around) the view, so one generous static sphere is enough.
+  if (!geometry.boundingSphere || geometry.boundingSphere.radius < 1e5) {
+    geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), 1e6);
+  }
+}
+
 function updateSliceTexture(
   plane: CutPlaneData,
   mode: 'speed' | 'vorticity' | 'cp',
@@ -75,13 +136,21 @@ function updateSliceTexture(
       mode === 'cp'
         ? (val + 1.0) / 2.0
         : mode === 'vorticity'
-          ? Math.min(1, val / 0.28)
+          ? Math.min(1, val / 0.22)
           : Math.min(1, val / 1.45);
     const [r, g, b] = sampleColormap(norm, mode);
     rgba[i * 4 + 0] = Math.round(r * 255);
     rgba[i * 4 + 1] = Math.round(g * 255);
     rgba[i * 4 + 2] = Math.round(b * 255);
-    rgba[i * 4 + 3] = mode === 'vorticity' ? Math.round(Math.min(1, norm * 1.4) * 215) : 205;
+    if (mode === 'vorticity') {
+      rgba[i * 4 + 3] = Math.round(Math.min(1, Math.pow(Math.max(norm, 0), 0.65) * 1.35) * 225);
+    } else if (mode === 'cp') {
+      const mag = Math.min(1, Math.abs(val) / 0.65);
+      rgba[i * 4 + 3] = Math.round((0.22 + 0.62 * mag) * 255);
+    } else {
+      const dev = Math.min(1, Math.abs(val - 1.0) / 0.45);
+      rgba[i * 4 + 3] = Math.round((0.28 + 0.54 * dev) * 255);
+    }
   }
   if (
     existingTex &&
@@ -96,6 +165,7 @@ function updateSliceTexture(
   }
   existingTex?.dispose();
   const tex = new THREE.DataTexture(rgba, width, height, THREE.RGBAFormat);
+  tex.colorSpace = THREE.SRGBColorSpace;
   tex.magFilter = THREE.LinearFilter;
   tex.minFilter = THREE.LinearFilter;
   tex.needsUpdate = true;
@@ -126,6 +196,9 @@ export function Tunnel3DViewport({
   visOverlays,
   visFields,
   blockagePct,
+  status,
+  cdValue,
+  clValue,
   onDropCadFile,
   isFullscreen,
   onToggleFullscreen,
@@ -138,6 +211,9 @@ export function Tunnel3DViewport({
   readonly visOverlays: VisOverlay3D;
   readonly visFields: VisFields3D;
   readonly blockagePct: number;
+  readonly status?: StatusInfo;
+  readonly cdValue?: string;
+  readonly clValue?: string;
   readonly onDropCadFile: (file: File) => void;
   readonly isFullscreen: boolean;
   readonly onToggleFullscreen: () => void;
@@ -161,6 +237,7 @@ export function Tunnel3DViewport({
     texXZ: THREE.DataTexture | null;
     texYZ: THREE.DataTexture | null;
     streamLines: THREE.LineSegments<THREE.BufferGeometry, THREE.LineBasicMaterial>;
+    streamHeads: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial>;
     qPoints: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial>;
   } | null>(null);
   const [draggingOver, setDraggingOver] = useState(false);
@@ -287,33 +364,52 @@ export function Tunnel3DViewport({
         depthWrite: false,
       }),
     );
-    sliceMeshXZ.rotation.x = -Math.PI / 2;
-    sliceMeshYZ.rotation.y = Math.PI / 2;
+    sliceMeshXZ.rotation.x = Math.PI / 2;
+    sliceMeshYZ.rotation.y = -Math.PI / 2;
+    sliceMeshXY.renderOrder = 1;
+    sliceMeshXZ.renderOrder = 1;
+    sliceMeshYZ.renderOrder = 1;
     scene.add(sliceMeshXY, sliceMeshXZ, sliceMeshYZ);
 
     const streamGeom = new THREE.BufferGeometry();
     const streamMat = new THREE.LineBasicMaterial({
       vertexColors: true,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.96,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
     const streamLines = new THREE.LineSegments(streamGeom, streamMat);
+    streamLines.renderOrder = 2;
     scene.add(streamLines);
 
     const spriteTex = createWakeSpriteTexture();
+    const streamHeadGeom = new THREE.BufferGeometry();
+    const streamHeadMat = new THREE.PointsMaterial({
+      size: 2.0,
+      map: spriteTex,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.9,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const streamHeads = new THREE.Points(streamHeadGeom, streamHeadMat);
+    streamHeads.renderOrder = 3;
+    scene.add(streamHeads);
+
     const qGeom = new THREE.BufferGeometry();
     const qMat = new THREE.PointsMaterial({
       size: 2.3,
       map: spriteTex,
       vertexColors: true,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.78,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
     const qPoints = new THREE.Points(qGeom, qMat);
+    qPoints.renderOrder = 3;
     scene.add(qPoints);
 
     sceneObjsRef.current = {
@@ -333,6 +429,7 @@ export function Tunnel3DViewport({
       texXZ: null,
       texYZ: null,
       streamLines,
+      streamHeads,
       qPoints,
     };
 
@@ -365,6 +462,8 @@ export function Tunnel3DViewport({
       spriteTex.dispose();
       streamGeom.dispose();
       streamMat.dispose();
+      streamHeadGeom.dispose();
+      streamHeadMat.dispose();
       qGeom.dispose();
       qMat.dispose();
       sceneObjsRef.current?.texXY?.dispose();
@@ -440,9 +539,11 @@ export function Tunnel3DViewport({
     }
 
     const geom = objs.cadMesh.geometry;
-    geom.setAttribute('position', new THREE.BufferAttribute(worldPos, 3));
-    geom.setAttribute('normal', new THREE.BufferAttribute(tx.normals, 3));
-    geom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    // Vertex count is fixed for a given mesh, so reuse the buffers across
+    // transforms (a drag fires dozens of these) instead of reallocating.
+    writeFixedAttribute(geom, 'position', worldPos);
+    writeFixedAttribute(geom, 'normal', tx.normals);
+    writeFixedAttribute(geom, 'color', colors);
     geom.computeBoundingSphere();
 
     const sx = Math.max(tx.max[0] - tx.min[0], 0.5);
@@ -494,19 +595,37 @@ export function Tunnel3DViewport({
       objs.sliceMeshYZ.position.set((visOverlays.sliceXNorm - 0.5) * grid.nx, 0, 0);
     }
 
-    // GPU Streamlines
-    objs.streamLines.visible = visOverlays.streamlines && visFields.streamlineVertices !== null;
-    if (visOverlays.streamlines && visFields.streamlineVertices) {
+    // GPU Streamlines + glowing head tracers
+    const showStreams = visOverlays.streamlines && visFields.streamlineVertices !== null;
+    objs.streamLines.visible = showStreams;
+    objs.streamHeads.visible = showStreams;
+    if (showStreams && visFields.streamlineVertices) {
       const cnt = visFields.streamlineCount;
       const trail = visFields.streamlineSegments;
       const segs = cnt * (trail - 1);
       const pos = new Float32Array(segs * 6);
       const col = new Float32Array(segs * 6);
+      const headPos = new Float32Array(cnt * 3);
+      const headCol = new Float32Array(cnt * 3);
       const raw = visFields.streamlineVertices;
 
       let cursor = 0;
+      let headCursor = 0;
       for (let i = 0; i < cnt; i += 1) {
         const base = i * trail;
+        const hIdx = base * 4;
+        const hxRaw = raw[hIdx];
+        const hyRaw = raw[hIdx + 1];
+        const hzRaw = raw[hIdx + 2];
+        const [rh, gh, bh] = sampleColormap(Math.min(1, 0.25 + raw[hIdx + 3] / 1.45), 'speed');
+        headPos[headCursor] = hxRaw - hx;
+        headPos[headCursor + 1] = hyRaw - hy;
+        headPos[headCursor + 2] = hzRaw - hz;
+        headCol[headCursor] = Math.min(1, rh * 1.2 + 0.12);
+        headCol[headCursor + 1] = Math.min(1, gh * 1.2 + 0.15);
+        headCol[headCursor + 2] = Math.min(1, bh * 1.2 + 0.18);
+        headCursor += 3;
+
         for (let k = 0; k < trail - 1; k += 1) {
           const a = (base + k) * 4;
           const b = (base + k + 1) * 4;
@@ -523,23 +642,21 @@ export function Tunnel3DViewport({
           pos[cursor + 4] = raw[b + 1] - hy;
           pos[cursor + 5] = raw[b + 2] - hz;
 
-          const fadeA = 1 - k / trail;
-          const fadeB = 1 - (k + 1) / trail;
-          const [ra, ga, ba] = sampleColormap(Math.min(1, raw[a + 3] / 1.4), 'speed');
-          const [rb, gb, bb] = sampleColormap(Math.min(1, raw[b + 3] / 1.4), 'speed');
-          col[cursor] = ra * fadeA;
-          col[cursor + 1] = ga * fadeA;
-          col[cursor + 2] = ba * fadeA;
-          col[cursor + 3] = rb * fadeB;
-          col[cursor + 4] = gb * fadeB;
-          col[cursor + 5] = bb * fadeB;
+          const fadeA = 0.24 + 0.76 * (1 - k / trail);
+          const fadeB = 0.24 + 0.76 * (1 - (k + 1) / trail);
+          const [ra, ga, ba] = sampleColormap(Math.min(1, 0.22 + raw[a + 3] / 1.45), 'speed');
+          const [rb, gb, bb] = sampleColormap(Math.min(1, 0.22 + raw[b + 3] / 1.45), 'speed');
+          col[cursor] = Math.min(1, (ra * 1.15 + 0.08) * fadeA);
+          col[cursor + 1] = Math.min(1, (ga * 1.15 + 0.1) * fadeA);
+          col[cursor + 2] = Math.min(1, (ba * 1.15 + 0.12) * fadeA);
+          col[cursor + 3] = Math.min(1, (rb * 1.15 + 0.08) * fadeB);
+          col[cursor + 4] = Math.min(1, (gb * 1.15 + 0.1) * fadeB);
+          col[cursor + 5] = Math.min(1, (bb * 1.15 + 0.12) * fadeB);
           cursor += 6;
         }
       }
-      const g = objs.streamLines.geometry;
-      g.setAttribute('position', new THREE.BufferAttribute(pos.subarray(0, cursor), 3));
-      g.setAttribute('color', new THREE.BufferAttribute(col.subarray(0, cursor), 3));
-      g.computeBoundingSphere();
+      writeVertexData(objs.streamLines.geometry, pos, col, cursor);
+      writeVertexData(objs.streamHeads.geometry, headPos, headCol, headCursor);
     }
 
     // Q-Criterion Wake Structure
@@ -560,9 +677,7 @@ export function Tunnel3DViewport({
         col[i * 3 + 2] = b;
       }
       const g = objs.qPoints.geometry;
-      g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-      g.computeBoundingSphere();
+      writeVertexData(g, pos, col, cnt * 3);
     }
   }, [grid, visOverlays, visFields]);
 
@@ -605,40 +720,81 @@ export function Tunnel3DViewport({
         </div>
       ) : null}
 
-      {/* Top-left Coordinate & Blockage Indicator */}
-      <div className="pointer-events-none absolute left-3 top-3 flex items-center gap-2">
-        <span className="telemetry-num rounded-md border border-[var(--border-default)] bg-[#0A0F18]/85 px-2.5 py-1 text-[10px] text-[var(--text-secondary)] backdrop-blur-md">
-          D3Q19 RR-LBM · {grid.label} · {groundMode === 'moving-ground' ? 'Moving Ground' : 'Free-Air'}
-        </span>
-        {blockagePct > 10 ? (
-          <span className="telemetry-num flex items-center gap-1 rounded-md border border-[#F59E0B]/45 bg-[#0A0F18]/90 px-2 py-1 text-[10px] font-medium text-[var(--status-warn)] backdrop-blur-md">
-            <Icon name="alert" className="h-3 w-3 shrink-0" />
-            Blockage {blockagePct.toFixed(1)}% &gt; 10%
-          </span>
-        ) : null}
-      </div>
+      {/* Top HUD Bar: Coordinate & Blockage Indicator + Camera Presets & Fullscreen */}
+      <div className="pointer-events-none absolute inset-x-3 top-3 flex flex-wrap items-start justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {isFullscreen ? (
+            <span className="flex items-center gap-2 rounded-md border border-[var(--border-default)] bg-[#0A0F18]/85 px-2 py-1 backdrop-blur-md">
+              <img
+                src="/logo.png"
+                alt=""
+                width={16}
+                height={16}
+                className="h-4 w-4 rounded-sm object-cover"
+              />
+              <span className="font-display text-[13px] font-semibold text-[var(--text-primary)]">
+                Aervexel
+              </span>
+              <span className="h-3 w-px bg-[var(--border-subtle)]" />
+              <span className="telemetry-num text-[10px] text-[var(--text-secondary)]">
+                D3Q19 · {grid.label} · {groundMode === 'moving-ground' ? 'Moving Ground' : 'Free-Air'}
+              </span>
+            </span>
+          ) : (
+            <span className="telemetry-num rounded-md border border-[var(--border-default)] bg-[#0A0F18]/85 px-2.5 py-1 text-[10px] text-[var(--text-secondary)] backdrop-blur-md">
+              D3Q19 · {grid.label} · {groundMode === 'moving-ground' ? 'Moving Ground' : 'Free-Air'}
+            </span>
+          )}
+          {blockagePct > 10 ? (
+            <span className="telemetry-num flex items-center gap-1 rounded-md border border-[#F59E0B]/45 bg-[#0A0F18]/90 px-2 py-1 text-[10px] font-medium text-[var(--status-warn)] backdrop-blur-md">
+              <Icon name="alert" className="h-3 w-3 shrink-0" />
+              Blockage {blockagePct.toFixed(1)}% &gt; 10%
+            </span>
+          ) : null}
+        </div>
 
-      {/* Top-right Camera Presets & Fullscreen */}
-      <div className="absolute right-3 top-3 flex items-center gap-1 rounded-md border border-[var(--border-default)] bg-[#0A0F18]/85 p-1 backdrop-blur-md">
-        {(['iso', 'side', 'front', 'top'] as const).map((view) => (
-          <button
-            key={view}
-            type="button"
-            onClick={() => setCameraPreset(view)}
-            className="rounded px-2 py-0.5 font-mono text-[10px] uppercase text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
-          >
-            {view}
-          </button>
-        ))}
-        <span className="mx-0.5 h-3 w-px bg-[var(--border-subtle)]" />
-        <button
-          type="button"
-          onClick={onToggleFullscreen}
-          title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen 3D viewport'}
-          className="flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-elevated)]"
-        >
-          <Icon name={isFullscreen ? 'compress' : 'expand'} className="h-3.5 w-3.5 text-[var(--accent-cobalt-hi)]" />
-        </button>
+        <div className="pointer-events-auto ml-auto flex items-center gap-1.5">
+          {isFullscreen && status ? (
+            <div className="hidden items-center gap-2.5 rounded-md border border-[var(--border-default)] bg-[#0A0F18]/85 px-2.5 py-1 font-mono text-[11px] backdrop-blur-md sm:flex">
+              <span className={`flex items-center gap-1.5 font-sans font-medium ${status.toneClass}`}>
+                <span className={`h-1.5 w-1.5 rounded-full ${status.dotClass}`} />
+                {status.label}
+              </span>
+              <span className="h-3 w-px bg-[var(--border-subtle)]" />
+              <span className="telemetry-num text-[var(--text-secondary)]">
+                C<sub>D</sub> <strong className="font-medium text-[var(--text-primary)]">{cdValue ?? '—'}</strong>
+              </span>
+              <span className="telemetry-num text-[var(--text-secondary)]">
+                C<sub>L</sub> <strong className="font-medium text-[var(--text-primary)]">{clValue ?? '—'}</strong>
+              </span>
+            </div>
+          ) : null}
+
+          <div className="flex items-center gap-1 rounded-md border border-[var(--border-default)] bg-[#0A0F18]/85 p-1 backdrop-blur-md">
+            {(['iso', 'side', 'front', 'top'] as const).map((view) => (
+              <button
+                key={view}
+                type="button"
+                onClick={() => setCameraPreset(view)}
+                title={`Snap camera to ${view.toUpperCase()} view`}
+                className="rounded px-2 py-0.5 font-mono text-[10px] uppercase text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+              >
+                {view}
+              </button>
+            ))}
+            <span className="mx-0.5 h-3 w-px bg-[var(--border-subtle)]" />
+            <button
+              type="button"
+              onClick={onToggleFullscreen}
+              title={isFullscreen ? 'Exit fullscreen (F / Esc)' : 'Fullscreen 3D viewport (F)'}
+              aria-label={isFullscreen ? 'Exit 3D fullscreen' : 'Open 3D fullscreen'}
+              className="flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-elevated)]"
+            >
+              <Icon name={isFullscreen ? 'compress' : 'expand'} className="h-3.5 w-3.5 text-[var(--accent-cobalt-hi)]" />
+              <span className="hidden sm:inline">{isFullscreen ? 'Exit' : 'Fullscreen'}</span>
+            </button>
+          </div>
+        </div>
       </div>
 
       {/* Bottom-left Colormap Legend */}

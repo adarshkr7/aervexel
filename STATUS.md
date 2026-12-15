@@ -1,8 +1,22 @@
 # Aervexel — Project Status
 
-**As of 2026-12-12.** Product/package/report rename to **Aervexel** is complete.
+**As of 2026-12-14.** Product/package/report rename to **Aervexel** is complete.
 
 ## Current milestone
+
+**Audit hardening pass.** A full read-only audit of the app, both engines, the
+vision pipeline, the 3D workbench and the docs was worked through item by item.
+The pass fixed: a fullscreen state machine that could strand the UI, a 3D
+fullscreen toggle that corrupted 2D state, share links that dropped 3D state,
+Baseline A being discarded on body-to-body switches, keyboard shortcuts firing
+from focused form controls and browser chords, missing field flushes on scene
+changes, `activeSubsteps` not being used for the step counter, stale Bouzidi
+fractions after a repaint, O(n) force-trace trimming, single-adapter WebGPU
+probing, a 3D settle gate that silently used the 2D thresholds, a 3D solid-change
+flush storm during drags, a polar chart that plotted sample index instead of
+angle, sweeps that plotted timed-out points, per-frame vertex-attribute churn in
+the 3D viewport, a voxelizer that hollowed out mirrored meshes, and several
+hardcoded UI ranges/labels. Details in [`docs/ITERATION.md`](docs/ITERATION.md).
 
 **Day 3 Test 2 — hostile physical capture is complete, and its regression is
 fixed.** The safe-zone invariant holds: every normal-mode run uploaded **0**
@@ -30,9 +44,11 @@ Day 3 Test 3 (real users).
 | Smoke / vorticity / wake views | **Done** | Manual 4-tap dye advection, 7-nozzle rake, signed curl, reverse-flow tint |
 | Adaptive substeps | **Done** | Down-only 8 → 6 → 4 → 3 governor; `?sub=` pins it |
 | Desk vision pipeline | **Done** | Empty-desk diff, silhouette + Otsu, EMA/hysteresis, morphology, safe-zone contour |
+| Optional WebGPU compute backend | **Done** | SoA D2Q9 in WGSL with the same telemetry/vision contract; vision scenes stay on WebGL2 because camera compositing lives in the GL path |
+| 3D workbench (D3Q19) | **Done** | Separate `mode=3d` workspace on WebGPU compute: CAD preset/import, voxelizer, cut planes, streamlines, Q-criterion, force/moment telemetry, pitch/yaw sweeps |
 | AR compositing | **Done** | Grid-sized video texture, solid-cell composite, cyan rim, DeskCam PiP |
 | Snap / freeze / trim | **Done** | `Space` freezes mask + video uploads while PiP stays live; trim brush on frozen contour |
-| Settled rolling averages | **Done** | Requires `t* ≥ 2` + full 8-readback window; mean `c_d`/`c_l`, RMS `c_l` unsteadiness |
+| Settled rolling averages | **Done** | Requires the solver's own gate — `t* ≥ 2` for vision capture, otherwise `t* ≥ 10` steady / `t* ≥ 25` unsteady (3D uses 10/22) — plus a full 8-readback window; mean `c_d`/`c_l`, RMS `c_l` unsteadiness |
 | Pin Baseline A + ghost | **Done** | Writes `MaskTex.a`, dotted gold overlay, persists across calibration and live return |
 | A/B compare card | **Done** | `%` drag/lift deltas, matched-scale badge at `|Δblockage| ≤ 3` pts |
 | Grid/scene/clip baseline invalidation | **Done** | Baseline clears on scene, grid, and clip changes; not on calibration |
@@ -145,17 +161,22 @@ Day 3 Test 3 (real users).
    contour analyzer’s PCA chord and component count; brush edits fall back to a
    bounding-box chord and a single-component count.
 6. **This is not a 3D aerodynamic solver.** It reports 2D section indices for
-   relative shape comparisons, with matched-scale and open-contour guards.
-7. **The `Settled` gate is not a stationarity guarantee.** It completes at
-   `t* ≥ 2` plus a full 8-readback window, but the cylinder wake needs roughly
-   `t* ≈ 95` to become statistically stationary. Rolling HUD means during the
-   startup transient are still honest averages of that transient; they should
-   not be read as steady-state values.
+   relative shape comparisons, with matched-scale and open-contour guards. The
+   separate `mode=3d` workspace is an interactive D3Q19 workbench with its own
+   volume coefficients; those are not validated against 3D reference polars and
+   are not comparable to the 2D section indices.
+7. **The `Settled` gate is not a stationarity guarantee.** It completes at the
+   velocity the solver reports (`t* ≥ 2` for vision capture; `t* ≥ 10` steady /
+   `t* ≥ 25` unsteady in 2D, `t* ≥ 10` / `t* ≥ 22` in 3D) once the 8-readback
+   window is full, but the cylinder wake needs roughly `t* ≈ 95` to become
+   statistically stationary. Rolling HUD means during the startup transient are
+   still honest averages of that transient; they should not be read as
+   steady-state values.
 8. **The blockage control confounds `Re` and body resolution.** It shows the
    expected monotonic trend with blockage, but does not isolate confinement from
    Reynolds number or cell count.
-9. **No repository metadata.** This workspace has no git history; changes are
-   filesystem edits.
+9. **Repository state.** The workspace is git-tracked; the audit fixes described
+   above are uncommitted working-tree changes on top of `3160b40`.
 
 ## Next work
 

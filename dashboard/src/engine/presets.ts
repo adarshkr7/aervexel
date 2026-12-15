@@ -42,7 +42,23 @@ export function stampDisc(
   radius: number,
   erase: boolean,
 ): void {
-  const value = erase ? 0 : 1;
+  stampDiscValue(mask, grid, safe, cx, cy, radius, erase ? 0 : 1);
+}
+
+/**
+ * Same stamp shape, writing an arbitrary byte value. Used to reset the Bouzidi
+ * fraction buffer (128 = centred) wherever the mask is repainted, so stale
+ * wall distances from an erased body cannot survive as reflection offsets.
+ */
+export function stampDiscValue(
+  target: Uint8Array,
+  grid: GridSize,
+  safe: SafeZone,
+  cx: number,
+  cy: number,
+  radius: number,
+  value: number,
+): void {
   const r = Math.max(1, Math.round(radius));
   const r2 = r * r;
   const x0 = Math.max(safe.minX, Math.floor(cx) - r);
@@ -55,7 +71,7 @@ export function stampDisc(
     for (let x = x0; x <= x1; x += 1) {
       const dx = x - cx;
       if (dx * dx + dy * dy <= r2) {
-        mask[y * grid.width + x] = value;
+        target[y * grid.width + x] = value;
       }
     }
   }

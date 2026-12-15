@@ -137,9 +137,77 @@ function flattenSvgPath(d: string): Point2D[] {
   let cy = 0;
   let sx = 0;
   let sy = 0;
+  // Reflections for the smooth shorthands (S/T).
+  let lastCubicCtrl: { x: number; y: number } | null = null;
+  let lastQuadCtrl: { x: number; y: number } | null = null;
 
   const nextNum = () => Number(tokens[idx++]);
   const push = (x: number, y: number) => pts.push({ x, y: -y });
+
+  /** Endpoint -> centre parameterisation, sampled into `push`. */
+  const pushArc = (
+    x0: number,
+    y0: number,
+    rxIn: number,
+    ryIn: number,
+    rotDeg: number,
+    largeArc: boolean,
+    sweep: boolean,
+    x: number,
+    y: number,
+  ) => {
+    let rx = Math.abs(rxIn);
+    let ry = Math.abs(ryIn);
+    if (rx < 1e-6 || ry < 1e-6) {
+      push(x, y);
+      return;
+    }
+    const phi = (rotDeg * Math.PI) / 180;
+    const cosPhi = Math.cos(phi);
+    const sinPhi = Math.sin(phi);
+    const dx2 = (x0 - x) / 2;
+    const dy2 = (y0 - y) / 2;
+    const x1p = cosPhi * dx2 + sinPhi * dy2;
+    const y1p = -sinPhi * dx2 + cosPhi * dy2;
+    const lambda = (x1p * x1p) / (rx * rx) + (y1p * y1p) / (ry * ry);
+    if (lambda > 1) {
+      const scale = Math.sqrt(lambda);
+      rx *= scale;
+      ry *= scale;
+    }
+    const num = rx * rx * ry * ry - rx * rx * y1p * y1p - ry * ry * x1p * x1p;
+    const den = rx * rx * y1p * y1p + ry * ry * x1p * x1p;
+    const coef = (largeArc === sweep ? -1 : 1) * Math.sqrt(Math.max(0, num / Math.max(den, 1e-12)));
+    const cxp = (coef * (rx * y1p)) / ry;
+    const cyp = (coef * -(ry * x1p)) / rx;
+    const ccx = cosPhi * cxp - sinPhi * cyp + (x0 + x) / 2;
+    const ccy = sinPhi * cxp + cosPhi * cyp + (y0 + y) / 2;
+
+    const unitAngle = (ux: number, uy: number, vx: number, vy: number) => {
+      const dot = ux * vx + uy * vy;
+      const len = Math.hypot(ux, uy) * Math.hypot(vx, vy) || 1;
+      const angle = Math.acos(Math.min(1, Math.max(-1, dot / len)));
+      return ux * vy - uy * vx < 0 ? -angle : angle;
+    };
+
+    const ux = (x1p - cxp) / rx;
+    const uy = (y1p - cyp) / ry;
+    const vx = (-x1p - cxp) / rx;
+    const vy = (-y1p - cyp) / ry;
+    const theta1 = unitAngle(1, 0, ux, uy);
+    let dTheta = unitAngle(ux, uy, vx, vy);
+    if (!sweep && dTheta > 0) dTheta -= 2 * Math.PI;
+    if (sweep && dTheta < 0) dTheta += 2 * Math.PI;
+
+    const steps = Math.max(6, Math.min(64, Math.ceil(Math.abs(dTheta) / (Math.PI / 16))));
+    for (let s = 1; s <= steps; s += 1) {
+      const t = theta1 + (dTheta * s) / steps;
+      push(
+        ccx + rx * Math.cos(t) * cosPhi - ry * Math.sin(t) * sinPhi,
+        ccy + rx * Math.cos(t) * sinPhi + ry * Math.sin(t) * cosPhi,
+      );
+    }
+  };
 
   while (idx < tokens.length) {
     if (/^[a-zA-Z]$/.test(tokens[idx])) {
@@ -148,6 +216,8 @@ function flattenSvgPath(d: string): Point2D[] {
         cx = sx;
         cy = sy;
         push(cx, cy);
+        lastCubicCtrl = null;
+        lastQuadCtrl = null;
         continue;
       }
     }
@@ -160,17 +230,25 @@ function flattenSvgPath(d: string): Point2D[] {
       sy = cy;
       push(cx, cy);
       cmd = rel ? 'l' : 'L';
+      lastCubicCtrl = null;
+      lastQuadCtrl = null;
     } else if (cmd === 'L' || cmd === 'l') {
       const rel = cmd === 'l';
       cx = (rel ? cx : 0) + nextNum();
       cy = (rel ? cy : 0) + nextNum();
       push(cx, cy);
+      lastCubicCtrl = null;
+      lastQuadCtrl = null;
     } else if (cmd === 'H' || cmd === 'h') {
       cx = (cmd === 'h' ? cx : 0) + nextNum();
       push(cx, cy);
+      lastCubicCtrl = null;
+      lastQuadCtrl = null;
     } else if (cmd === 'V' || cmd === 'v') {
       cy = (cmd === 'v' ? cy : 0) + nextNum();
       push(cx, cy);
+      lastCubicCtrl = null;
+      lastQuadCtrl = null;
     } else if (cmd === 'C' || cmd === 'c') {
       const rel = cmd === 'c';
       const x0 = cx;
@@ -190,6 +268,30 @@ function flattenSvgPath(d: string): Point2D[] {
       }
       cx = x3;
       cy = y3;
+      lastCubicCtrl = { x: x2, y: y2 };
+      lastQuadCtrl = null;
+    } else if (cmd === 'S' || cmd === 's') {
+      const rel = cmd === 's';
+      const x0 = cx;
+      const y0 = cy;
+      const ctrlC = lastCubicCtrl;
+      const x1: number = ctrlC ? 2 * x0 - ctrlC.x : x0;
+      const y1: number = ctrlC ? 2 * y0 - ctrlC.y : y0;
+      const x2 = (rel ? x0 : 0) + nextNum();
+      const y2 = (rel ? y0 : 0) + nextNum();
+      const x3 = (rel ? x0 : 0) + nextNum();
+      const y3 = (rel ? y0 : 0) + nextNum();
+      for (let s = 1; s <= 10; s += 1) {
+        const t = s / 10;
+        const u = 1 - t;
+        const px = u * u * u * x0 + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t * x3;
+        const py = u * u * u * y0 + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t * y3;
+        push(px, py);
+      }
+      cx = x3;
+      cy = y3;
+      lastCubicCtrl = { x: x2, y: y2 };
+      lastQuadCtrl = null;
     } else if (cmd === 'Q' || cmd === 'q') {
       const rel = cmd === 'q';
       const x0 = cx;
@@ -205,6 +307,40 @@ function flattenSvgPath(d: string): Point2D[] {
       }
       cx = x2;
       cy = y2;
+      lastQuadCtrl = { x: x1, y: y1 };
+      lastCubicCtrl = null;
+    } else if (cmd === 'T' || cmd === 't') {
+      const rel = cmd === 't';
+      const x0 = cx;
+      const y0 = cy;
+      const ctrlQ = lastQuadCtrl;
+      const x1: number = ctrlQ ? 2 * x0 - ctrlQ.x : x0;
+      const y1: number = ctrlQ ? 2 * y0 - ctrlQ.y : y0;
+      const x2 = (rel ? x0 : 0) + nextNum();
+      const y2 = (rel ? y0 : 0) + nextNum();
+      for (let s = 1; s <= 8; s += 1) {
+        const t = s / 8;
+        const u = 1 - t;
+        push(u * u * x0 + 2 * u * t * x1 + t * t * x2, u * u * y0 + 2 * u * t * y1 + t * t * y2);
+      }
+      cx = x2;
+      cy = y2;
+      lastQuadCtrl = { x: x1, y: y1 };
+      lastCubicCtrl = null;
+    } else if (cmd === 'A' || cmd === 'a') {
+      const rel = cmd === 'a';
+      const rx = nextNum();
+      const ry = nextNum();
+      const rot = nextNum();
+      const largeArc = nextNum() !== 0;
+      const sweep = nextNum() !== 0;
+      const x = (rel ? cx : 0) + nextNum();
+      const y = (rel ? cy : 0) + nextNum();
+      pushArc(cx, cy, rx, ry, rot, largeArc, sweep, x, y);
+      cx = x;
+      cy = y;
+      lastCubicCtrl = null;
+      lastQuadCtrl = null;
     } else {
       // Advance unknown command token safely
       idx += 1;
@@ -212,7 +348,9 @@ function flattenSvgPath(d: string): Point2D[] {
   }
 
   if (pts.length < 3) {
-    throw new Error('Parsed SVG path has fewer than 3 points');
+    throw new Error(
+      'Parsed SVG path has fewer than 3 points — supported commands are M L H V C S Q T A Z',
+    );
   }
   return pts;
 }

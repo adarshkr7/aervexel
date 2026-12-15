@@ -3,6 +3,7 @@ import { analyzeSpectrum } from '../engine/SpectralAnalyzer';
 import { type ForceTrace, type ForceTraceSample, type LesMode, type LiveForcePoint } from '../types/simulation';
 import {
   PHYSICS_3D,
+  TELEMETRY_3D,
   type CadMeshData,
   type CadMetrics3D,
   type CadTransform3D,
@@ -37,7 +38,10 @@ const MAX_Q_WAKE_POINTS = 6144;
 interface Force3DStagingSlot {
   readonly buffer: GPUBuffer;
   state: 'free' | 'mapping' | 'ready';
+  /** Total solver steps when the readback was enqueued (CSV/report domain). */
   steps: number;
+  /** Settle-clock steps when the readback was enqueued (telemetry domain). */
+  settleSteps: number;
   fx: number;
   fy: number;
   fz: number;
@@ -96,6 +100,22 @@ interface MeshCpGpuResources {
   readonly cpBg: GPUBindGroup;
 }
 
+function capsFromAdapter(adapter: GPUAdapter): WebGpu3DCapabilities {
+  const maxStorage = adapter.limits?.maxStorageBufferBindingSize ?? 134_217_728;
+  const maxBuf = adapter.limits?.maxBufferSize ?? 268_435_456;
+  const f16Supported = adapter.features?.has('shader-f16') ?? false;
+  const info = adapter.info;
+  const adapterName = info?.description || info?.architecture || info?.vendor || 'WebGPU GPU';
+  return {
+    supported: true,
+    adapterName,
+    f16Supported,
+    maxStorageBufferMB: Math.round(maxStorage / (1024 * 1024)),
+    maxBufferMB: Math.round(maxBuf / (1024 * 1024)),
+    reason: 'WebGPU 3D Compute Ready',
+  };
+}
+
 export async function probeWebGpu3D(): Promise<WebGpu3DCapabilities> {
   if (typeof navigator === 'undefined' || !navigator.gpu) {
     return {
@@ -119,19 +139,7 @@ export async function probeWebGpu3D(): Promise<WebGpu3DCapabilities> {
         reason: 'navigator.gpu.requestAdapter() returned null.',
       };
     }
-    const maxStorage = adapter.limits?.maxStorageBufferBindingSize ?? 134_217_728;
-    const maxBuf = adapter.limits?.maxBufferSize ?? 268_435_456;
-    const f16Supported = adapter.features?.has('shader-f16') ?? false;
-    const info = adapter.info;
-    const adapterName = info?.description || info?.architecture || info?.vendor || 'WebGPU GPU';
-    return {
-      supported: true,
-      adapterName,
-      f16Supported,
-      maxStorageBufferMB: Math.round(maxStorage / (1024 * 1024)),
-      maxBufferMB: Math.round(maxBuf / (1024 * 1024)),
-      reason: 'WebGPU 3D Compute Ready',
-    };
+    return capsFromAdapter(adapter);
   } catch (err) {
     return {
       supported: false,
@@ -211,6 +219,9 @@ export class WebGpuD3Q19Backend implements ISolver3DBackend {
   private streamlinesNeedReset = true;
   private cadDirty = true;
   private flushOnSync = false;
+  /** One deferred field flush after a burst of geometry edits settles. */
+  private pendingSolidFlush = false;
+  private framesSinceCadSync = 0;
   private destroyed = false;
   private rafHandle: number | null = null;
 
@@ -381,7 +392,7 @@ export class WebGpuD3Q19Backend implements ISolver3DBackend {
     device.addEventListener?.('uncapturederror', (ev) => {
       console.error('[Aervexel 3D WebGPU]', ev.error?.message ?? ev);
     });
-    const caps = await probeWebGpu3D();
+    const caps = capsFromAdapter(adapter);
 
     const mesh = options.mesh ?? createBuiltInCadMesh('sphere');
     const transform: CadTransform3D = options.transform ?? {
@@ -506,6 +517,7 @@ export class WebGpuD3Q19Backend implements ISolver3DBackend {
       buffer: dev.createBuffer({ size: 32, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }),
       state: 'free',
       steps: 0,
+      settleSteps: 0,
       fx: 0,
       fy: 0,
       fz: 0,
@@ -533,7 +545,7 @@ export class WebGpuD3Q19Backend implements ISolver3DBackend {
     };
     const xy = mkSlice(grid.nx, grid.ny);
     const xz = mkSlice(grid.nx, grid.nz);
-    const yz = mkSlice(grid.ny, grid.nz);
+    const yz = mkSlice(grid.nz, grid.ny);
 
     const qParams = dev.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     const qBytes = 16 + MAX_Q_WAKE_POINTS * 16;
@@ -741,8 +753,15 @@ export class WebGpuD3Q19Backend implements ISolver3DBackend {
     if (this.flushOnSync) {
       this.flushOnSync = false;
       this.flush();
+      this.pendingSolidFlush = false;
+      this.framesSinceCadSync = 0;
     } else {
       this.resetSettling();
+      // A drag or a ground/wall toggle fires a burst of syncs. Flushing on each
+      // one would reinitialise the field mid-gesture, so defer one flush until
+      // the edits stop.
+      this.pendingSolidFlush = true;
+      this.framesSinceCadSync = 0;
     }
   }
 
@@ -849,6 +868,9 @@ export class WebGpuD3Q19Backend implements ISolver3DBackend {
   flush(): void {
     this.steps = 0;
     this.streamlinesNeedReset = true;
+    // A manual flush supersedes any deferred solid-change flush.
+    this.pendingSolidFlush = false;
+    this.framesSinceCadSync = 0;
     this.resetSettling();
     this.writeUniformStep(0, false);
     const enc = this.device.createCommandEncoder();
@@ -879,7 +901,7 @@ export class WebGpuD3Q19Backend implements ISolver3DBackend {
     const baseU32 = slotIdx * 64;
     const f32View = new Float32Array(this.stepParamsStaging.buffer);
     const stepNum = this.steps + slotIdx;
-    const progress = Math.min(1, stepNum / 160);
+    const progress = Math.min(1, stepNum / 600);
     const uRamped =
       this.inletSpeed <= 1e-6 ? 0 : this.inletSpeed * 0.5 * (1 - Math.cos(Math.PI * progress));
     const pRel = stepNum - this.perturbStartStep;
@@ -956,6 +978,14 @@ export class WebGpuD3Q19Backend implements ISolver3DBackend {
       this.syncCadAndVoxelizer();
     }
 
+    if (this.pendingSolidFlush) {
+      this.framesSinceCadSync += 1;
+      if (this.framesSinceCadSync > 3) {
+        this.pendingSolidFlush = false;
+        this.flush();
+      }
+    }
+
     let pendingForce: Force3DStagingSlot | null = null;
     let copyXY = false;
     let copyXZ = false;
@@ -1011,6 +1041,7 @@ export class WebGpuD3Q19Backend implements ISolver3DBackend {
           enc.copyBufferToBuffer(this.res.reduceFinalBuf, 0, freeSlot.buffer, 0, 32);
           freeSlot.state = 'mapping';
           freeSlot.steps = this.steps + activeSubsteps;
+          freeSlot.settleSteps = this.settleSteps + activeSubsteps;
           pendingForce = freeSlot;
         }
       }
@@ -1025,12 +1056,13 @@ export class WebGpuD3Q19Backend implements ISolver3DBackend {
         stU32[3] = PHYSICS_3D.streamlineCount;
         stU32[4] = PHYSICS_3D.streamlineTrail;
         stU32[5] = this.streamlinesNeedReset ? 1 : 0;
+        stU32[6] = this.steps > 350 ? 1 : 0;
         stF32[8] = this.inletSpeed;
         stF32[9] = this.metrics.centroid[1];
         stF32[10] = this.metrics.centroid[2];
-        stF32[11] = Math.max(8, (this.metrics.bboxGridMax[1] - this.metrics.bboxGridMin[1]) * 0.9);
-        stF32[12] = Math.max(8, (this.metrics.bboxGridMax[2] - this.metrics.bboxGridMin[2]) * 0.9);
-        stF32[13] = 2.8 / Math.max(this.inletSpeed, 0.04);
+        stF32[11] = Math.max(ny * 0.34, (this.metrics.bboxGridMax[1] - this.metrics.bboxGridMin[1]) * 1.25);
+        stF32[12] = Math.max(nz * 0.36, (this.metrics.bboxGridMax[2] - this.metrics.bboxGridMin[2]) * 1.1);
+        stF32[13] = 1.65 / Math.max(this.inletSpeed, 0.04);
         this.device.queue.writeBuffer(this.res.streamParams, 0, stU32);
         this.streamlinesNeedReset = false;
 
@@ -1120,8 +1152,8 @@ export class WebGpuD3Q19Backend implements ISolver3DBackend {
         encodeSlice(
           2,
           this.visOverlays.sliceXNorm,
-          ny,
           nz,
+          ny,
           this.res.sliceParamsYZ,
           this.res.sliceOutYZ,
           this.res.sliceStagingYZ,
@@ -1190,7 +1222,7 @@ export class WebGpuD3Q19Backend implements ISolver3DBackend {
     if (pendingForce) void this.mapForceSlot(pendingForce, this.resetGeneration);
     if (copyXY) void this.mapSlice(this.res.sliceStagingXY, nx, ny, 'sliceXY', () => { this.mappingSliceXY = false; });
     if (copyXZ) void this.mapSlice(this.res.sliceStagingXZ, nx, nz, 'sliceXZ', () => { this.mappingSliceXZ = false; });
-    if (copyYZ) void this.mapSlice(this.res.sliceStagingYZ, ny, nz, 'sliceYZ', () => { this.mappingSliceYZ = false; });
+    if (copyYZ) void this.mapSlice(this.res.sliceStagingYZ, nz, ny, 'sliceYZ', () => { this.mappingSliceYZ = false; });
     if (copyCp && this.cpRes) void this.mapVertexCp(this.cpRes);
     if (copyQ) void this.mapQWake();
     if (copyStream) void this.mapStreamlines();
@@ -1277,9 +1309,9 @@ export class WebGpuD3Q19Backend implements ISolver3DBackend {
       const cmYaw = hasFlow ? slot.my / (q * aRef * lRef) : 0;
       const cmPitch = hasFlow ? -slot.mz / (q * aRef * lRef) : 0;
 
-      const tStar = (this.settleSteps * this.inletSpeed) / lRef;
+      const tStar = (slot.settleSteps * this.inletSpeed) / lRef;
       const pt: TelemetryPoint3D = {
-        steps: this.settleSteps,
+        steps: slot.settleSteps,
         convectiveTime: tStar,
         cd,
         cl,
@@ -1291,11 +1323,11 @@ export class WebGpuD3Q19Backend implements ISolver3DBackend {
       this.recentForces3D.push(pt);
       if (this.recentForces3D.length > 360) this.recentForces3D.shift();
 
-      this.compatibleForces.push({ steps: slot.steps, cd, cl, convectiveTime: tStar });
+      this.compatibleForces.push({ steps: slot.settleSteps, cd, cl, convectiveTime: tStar });
       if (this.compatibleForces.length > 360) this.compatibleForces.shift();
 
       this.settledHistory.push({
-        steps: slot.steps,
+        steps: slot.settleSteps,
         fx: slot.fx,
         fy: slot.fy,
         cd,
@@ -1313,7 +1345,10 @@ export class WebGpuD3Q19Backend implements ISolver3DBackend {
           cd,
           cl,
         });
-        if (this.forceTrace.length > 100000) this.forceTrace.shift();
+        // Trim in chunks: a bare shift() on a 100k array is O(n) per sample.
+        if (this.forceTrace.length > 100064) {
+          this.forceTrace.splice(0, this.forceTrace.length - 100000);
+        }
       }
     }
   }
@@ -1431,6 +1466,7 @@ export class WebGpuD3Q19Backend implements ISolver3DBackend {
       videoActive: false,
       recentForces: this.compatibleForces,
       settledHistory: this.settledHistory,
+      physics: TELEMETRY_3D,
     });
 
     const tail = this.recentForces3D.slice(-Math.max(10, Math.min(30, this.recentForces3D.length)));
@@ -1517,7 +1553,7 @@ export class WebGpuD3Q19Backend implements ISolver3DBackend {
       meta: {
         grid: { width: this.grid.nx, height: this.grid.ny },
         inletSpeed: this.inletSpeed,
-        nu0: (this.tau0 - 0.5) / 3,
+        nu0: (Math.max(this.tau0, PHYSICS_3D.tauFloor) - 0.5) / 3,
         substeps: this.substeps,
         sampleIntervalSteps: this.substeps * PHYSICS_3D.forceIntervalFrames,
         sampleCount: samples.length,

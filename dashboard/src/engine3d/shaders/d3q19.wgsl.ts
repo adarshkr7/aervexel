@@ -137,15 +137,18 @@ fn rrCollide(
     nuT = max((tauEff - u.tau0) / 3.0, 0.0);
   }
 
-  // Outlet 14-cell sponge layer damps acoustic pressure waves cleanly before outflow plane
+  // Outlet 14-cell viscosity sponge damps high-frequency shear turbulence cleanly before outflow
   let spongeStart = select(0u, u.nx - 15u, u.nx > 16u);
   if (px >= spongeStart) {
     let s = f32(px - spongeStart) / 14.0;
-    tauEff = max(tauEff, u.tau0 + 1.1 * s * s);
+    tauEff = max(tauEff, u.tau0 + 0.55 * s * s);
   }
 
   let oneMinusOmega = 1.0 - (1.0 / tauEff);
   let trPi = (piXX + piYY + piZZ) / 3.0;
+  let piDevXX = piXX - trPi;
+  let piDevYY = piYY - trPi;
+  let piDevZZ = piZZ - trPi;
 
   // Third-order recursive Hermite coefficients a^(3) = u x Pi^(1) for D3Q19 RR-LBM stability
   let aXXY = 2.0 * uVec.x * piXY + uVec.y * piXX;
@@ -155,6 +158,7 @@ fn rrCollide(
   let aYYZ = 2.0 * uVec.y * piYZ + uVec.z * piYY;
   let aYZZ = 2.0 * uVec.z * piYZ + uVec.y * piZZ;
 
+  // Separate shear deviator (exact tauEff -> nu0) from compressible bulk trace (omega_bulk = 0.85 -> strong acoustic damping)
   for (var i = 0u; i < 19u; i++) {
     let cx = f32(CX[i]);
     let cy = f32(CY[i]);
@@ -166,8 +170,8 @@ fn rrCollide(
     let hXZ = cx * cz;
     let hYZ = cy * cz;
 
-    let f1_2 = 4.5 * (
-      hXX * piXX + hYY * piYY + hZZ * piZZ +
+    let f1Shear = 4.5 * (
+      hXX * piDevXX + hYY * piDevYY + hZZ * piDevZZ +
       2.0 * (hXY * piXY + hXZ * piXZ + hYZ * piYZ)
     );
     let f1_3 = 13.5 * (
@@ -175,10 +179,8 @@ fn rrCollide(
       hXX * cz * aXXZ + hZZ * cx * aXZZ +
       hYY * cz * aYYZ + hZZ * cy * aYZZ
     );
-    let f1 = W[i] * (f1_2 + f1_3);
-    (*fPost)[i] = feq[i] + oneMinusOmega * f1;
-    // Slight fallback blend on bulk trace prevents rare extreme transients
-    _ = trPi;
+    let f1Bulk = 4.5 * (cx * cx + cy * cy + cz * cz - 1.0) * trPi;
+    (*fPost)[i] = feq[i] + W[i] * (oneMinusOmega * (f1Shear + f1_3) + 0.15 * f1Bulk);
   }
   return nuT;
 }
@@ -216,17 +218,23 @@ fn applyDomainIO(
       (*f)[d] = feq3D(d, rhoIn, ux, uy, uz) + ((*f)[od] - feq3D(od, rhoIn, ux, uy, uz));
     }
   } else if ((cellFlag & FLAG_OUTLET) != 0u) {
-    // Anti-bounce-back constant static pressure outflow (rho = RHO0 = 1.0)
+    // Non-reflecting characteristic impedance outflow: rho - RHO0 = sqrt(3) * (ux - uInlet)
     let sum0 = ((*f)[0] + (((*f)[3] + (*f)[4]) + ((*f)[5] + (*f)[6]))) + (((*f)[15] + (*f)[16]) + ((*f)[17] + (*f)[18]));
     let sumP = (*f)[1] + (((*f)[7] + (*f)[9]) + ((*f)[11] + (*f)[13]));
-    let uxOut = clamp((sum0 + 2.0 * sumP) - RHO0, -0.05, 0.22);
+    let sSum = sum0 + 2.0 * sumP;
+    let c0 = 1.7320508;
+    let bQ = 1.0 + c0 * (1.0 - u.inletSpeed);
+    let cQ = (1.0 - c0 * u.inletSpeed) - sSum;
+    let disc = max(bQ * bQ - 4.0 * c0 * cQ, 0.0);
+    let uxOut = clamp((-bQ + sqrt(disc)) / (2.0 * c0), -0.05, 0.22);
+    let rhoOut = clamp(1.0 + c0 * (uxOut - u.inletSpeed), 0.78, 1.28);
     let uyOut = ((*f)[3] - (*f)[4] + (*f)[7] - (*f)[9] + (*f)[15] - (*f)[16] + (*f)[17] - (*f)[18]) * 0.5;
     let uzOut = ((*f)[5] - (*f)[6] + (*f)[11] - (*f)[13] + (*f)[15] - (*f)[16] - (*f)[17] + (*f)[18]) * 0.5;
     let cxNeg = array<u32, 5>(2u, 8u, 10u, 12u, 14u);
     for (var k = 0u; k < 5u; k++) {
       let d = cxNeg[k];
       let od = OPP[d];
-      (*f)[d] = feq3D(d, RHO0, uxOut, uyOut, uzOut) - ((*f)[od] - feq3D(od, RHO0, uxOut, uyOut, uzOut));
+      (*f)[d] = feq3D(d, rhoOut, uxOut, uyOut, uzOut) - ((*f)[od] - feq3D(od, rhoOut, uxOut, uyOut, uzOut));
     }
   }
 }
@@ -389,6 +397,18 @@ fn inDomain(x: i32, y: i32, z: i32, nx: i32, ny: i32, nz: i32) -> bool {
   return x >= 0 && x < nx && y >= 0 && y < ny && z >= 0 && z < nz;
 }
 
+fn reflectOOB(dir: u32, fx: bool, fy: bool, fz: bool) -> u32 {
+  let tx = select(CX[dir], -CX[dir], fx);
+  let ty = select(CY[dir], -CY[dir], fy);
+  let tz = select(CZ[dir], -CZ[dir], fz);
+  for (var k = 1u; k < 19u; k++) {
+    if (CX[k] == tx && CY[k] == ty && CZ[k] == tz) {
+      return k;
+    }
+  }
+  return OPP[dir];
+}
+
 @compute @workgroup_size(8, 4, 2)
 fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   if (gid.x >= u.nx || gid.y >= u.ny || gid.z >= u.nz) {
@@ -426,11 +446,12 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let sz = pz - CZ[i];
 
     if (!inDomain(sx, sy, sz, inx, iny, inz)) {
-      var val = loadPop(idx, i);
-      if (movingGroundCell && CY[i] > 0) {
-        val += 6.0 * W[i] * u.inletSpeed * f32(CX[i]);
+      if (movingGroundCell && sy < 0) {
+        f[i] = loadPop(idx, i) + 6.0 * W[i] * u.inletSpeed * f32(CX[i]);
+      } else {
+        let k = reflectOOB(i, sx < 0 || sx >= inx, sy < 0 || sy >= iny, sz < 0 || sz >= inz);
+        f[i] = loadPop(idx, OPP[k]);
       }
-      f[i] = val;
     } else {
       let sIdx = gridIndex(u32(sx), u32(sy), u32(sz), u.nx, u.ny);
       if ((flagsBuf[sIdx] & FLAG_SOLID) != 0u) {
@@ -486,12 +507,13 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let dy = py + CY[i];
     let dz = pz + CZ[i];
     if (!inDomain(dx, dy, dz, inx, iny, inz)) {
-      let od = OPP[i];
-      var val = fPost[i];
-      if (movingGroundCell && CY[i] < 0) {
-        val += 6.0 * W[i] * u.inletSpeed * f32(CX[od]);
+      if (movingGroundCell && dy < 0) {
+        let od = OPP[i];
+        storePop(idx, od, fPost[i] + 6.0 * W[i] * u.inletSpeed * f32(CX[od]));
+      } else {
+        let dstDir = reflectOOB(i, dx < 0 || dx >= inx, dy < 0 || dy >= iny, dz < 0 || dz >= inz);
+        storePop(idx, dstDir, fPost[i]);
       }
-      storePop(idx, od, val);
     } else {
       let dIdx = gridIndex(u32(dx), u32(dy), u32(dz), u.nx, u.ny);
       if ((flagsBuf[dIdx] & FLAG_SOLID) != 0u) {
@@ -630,8 +652,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     pz = gid.y;
   } else {
     px = min(sp.sliceIndex, sp.nx - 1u);
-    py = gid.x;
-    pz = gid.y;
+    pz = gid.x;
+    py = gid.y;
   }
 
   let idx = idxAt(px, py, pz);
@@ -830,7 +852,7 @@ struct StreamParams {
   count: u32,
   trailLen: u32,
   resetAll: u32,
-  _p0: u32,
+  allowStallReset: u32,
   _p1: u32,
   inletSpeed: f32,
   centroidY: f32,
@@ -856,13 +878,27 @@ fn hash11(p: u32) -> f32 {
   return f32(n & 0x00ffffffu) / f32(0x01000000u);
 }
 
-fn seedPos(id: u32) -> vec3<f32> {
+fn seedPos(id: u32, fullDomain: bool) -> vec3<f32> {
   let u = hash11(id * 3u + 1u) * 2.0 - 1.0;
   let v = hash11(id * 3u + 2u) * 2.0 - 1.0;
-  let xSeed = 4.0 + hash11(id * 3u + 7u) * 4.0;
-  let ySeed = clamp(stp.centroidY + u * stp.spreadY, 2.0, f32(stp.ny) - 2.5);
-  let zSeed = clamp(stp.centroidZ + v * stp.spreadZ, 2.0, f32(stp.nz) - 2.5);
+  let band = hash11(id * 3u + 5u);
+  let ySpan = select(stp.spreadY, f32(stp.ny) * 0.45, band > 0.72);
+  let zSpan = select(stp.spreadZ, f32(stp.nz) * 0.45, band > 0.72);
+  let xSeed = select(
+    3.5 + hash11(id * 3u + 7u) * 4.5,
+    4.0 + hash11(id * 3u + 7u) * max(f32(stp.nx) - 18.0, 8.0),
+    fullDomain,
+  );
+  let ySeed = clamp(stp.centroidY + u * ySpan, 2.0, f32(stp.ny) - 2.5);
+  let zSeed = clamp(stp.centroidZ + v * zSpan, 2.0, f32(stp.nz) - 2.5);
   return vec3<f32>(xSeed, ySeed, zSeed);
+}
+
+fn isSolidAt(pos: vec3<f32>) -> bool {
+  let cX = clamp(u32(pos.x), 0u, stp.nx - 1u);
+  let cY = clamp(u32(pos.y), 0u, stp.ny - 1u);
+  let cZ = clamp(u32(pos.z), 0u, stp.nz - 1u);
+  return (flagsBuf[cX + stp.nx * (cY + stp.ny * cZ)] & 1u) != 0u;
 }
 
 fn sampleVel(pos: vec3<f32>) -> vec3<f32> {
@@ -907,9 +943,22 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let u0 = max(stp.inletSpeed, 1e-4);
 
   if (stp.resetAll != 0u) {
-    let sp = seedPos(id);
+    var sp = seedPos(id, true);
+    if (isSolidAt(sp)) {
+      sp = seedPos(id, false);
+    }
+    var curX = sp.x;
+    var blocked = false;
     for (var k = 0u; k < stp.trailLen; k++) {
-      trails[base + k] = vec4<f32>(sp, 1.0);
+      if (!blocked) {
+        let cand = vec3<f32>(max(2.0, sp.x - f32(k) * 0.75), sp.y, sp.z);
+        if (isSolidAt(cand)) {
+          blocked = true;
+        } else {
+          curX = cand.x;
+        }
+      }
+      trails[base + k] = vec4<f32>(curX, sp.y, sp.z, 1.0);
     }
     return;
   }
@@ -921,10 +970,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   var nextPos = head + v2 * stp.stepDt;
   let speedNorm = length(v2) / u0;
 
-  let cX = clamp(u32(nextPos.x), 0u, stp.nx - 1u);
-  let cY = clamp(u32(nextPos.y), 0u, stp.ny - 1u);
-  let cZ = clamp(u32(nextPos.z), 0u, stp.nz - 1u);
-  let hitSolid = (flagsBuf[cX + stp.nx * (cY + stp.ny * cZ)] & 1u) != 0u;
+  let hitSolid = isSolidAt(nextPos);
+  let stalled = stp.allowStallReset != 0u && speedNorm < 0.004;
 
   if (
     hitSolid ||
@@ -934,9 +981,9 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     nextPos.y >= f32(stp.ny) - 1.0 ||
     nextPos.z < 1.0 ||
     nextPos.z >= f32(stp.nz) - 1.0 ||
-    speedNorm < 0.02
+    stalled
   ) {
-    let sp = seedPos(id);
+    let sp = seedPos(id, false);
     for (var k = 0u; k < stp.trailLen; k++) {
       trails[base + k] = vec4<f32>(sp, 1.0);
     }

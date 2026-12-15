@@ -3,6 +3,7 @@ import { Icon } from '../components/Icons';
 import type { LesMode } from '../types/simulation';
 import {
   GRID_PRESETS_3D,
+  PHYSICS_3D,
   type CadMeshData,
   type CadPreset3DId,
   type CadTransform3D,
@@ -335,10 +336,10 @@ export function LeftPanel3D({
             <button
               type="button"
               onClick={onCycleLesMode}
-              className={`rounded border px-1.5 py-0.5 font-mono text-[9px] font-medium ${
+              className={`rounded border px-1.5 py-0.5 font-mono text-[9px] font-medium transition-colors ${
                 lesActive
                   ? 'border-[#3B82F6]/45 bg-[var(--accent-cobalt-tint)] text-[var(--accent-cobalt-hi)]'
-                  : 'border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
+                  : 'border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
               }`}
             >
               {lesMode === 'auto' ? `LES AUTO (${lesActive ? 'ON' : 'OFF'})` : lesMode === 'on' ? 'LES ON' : 'LES OFF'}
@@ -397,7 +398,7 @@ export function LeftPanel3D({
             <input
               type="range"
               min={0}
-              max={0.12}
+              max={0.14}
               step={0.005}
               value={inletSpeed}
               onChange={(e) => onInletSpeedChange(Number(e.target.value))}
@@ -415,7 +416,7 @@ export function LeftPanel3D({
               </div>
               <input
                 type="range"
-                min={0.508}
+                min={PHYSICS_3D.tauFloor}
                 max={0.85}
                 step={0.004}
                 value={tau0}
@@ -476,7 +477,7 @@ export function LeftPanel3D({
               className={`rounded border py-1 text-[10px] font-medium transition-colors ${
                 visOverlays.surfaceCp
                   ? 'border-[#3B82F6]/50 bg-[var(--accent-cobalt-tint)] text-[var(--accent-cobalt-hi)]'
-                  : 'border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
+                  : 'border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
               }`}
             >
               Surface C<sub>p</sub>
@@ -487,7 +488,7 @@ export function LeftPanel3D({
               className={`rounded border py-1 text-[10px] font-medium transition-colors ${
                 visOverlays.streamlines
                   ? 'border-[#10B981]/50 bg-[#10B981]/15 text-[var(--status-settled)]'
-                  : 'border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
+                  : 'border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
               }`}
             >
               Streamlines
@@ -498,7 +499,7 @@ export function LeftPanel3D({
               className={`rounded border py-1 text-[10px] font-medium transition-colors ${
                 visOverlays.qWake
                   ? 'border-[#F59E0B]/50 bg-[#F59E0B]/15 text-[var(--status-warn)]'
-                  : 'border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
+                  : 'border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
               }`}
             >
               Q-Wake
@@ -538,7 +539,7 @@ export function LeftPanel3D({
                 className={`rounded border py-0.5 font-mono text-[10px] transition-colors ${
                   visOverlays.sliceField === f.id
                     ? 'border-[var(--border-strong)] bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                    : 'border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
+                    : 'border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 {f.label}
@@ -546,15 +547,15 @@ export function LeftPanel3D({
             ))}
           </div>
 
-          <div className="space-y-1">
+          <div className="space-y-1.5">
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => onVisOverlaysChange({ ...visOverlays, sliceXY: !visOverlays.sliceXY })}
-                className={`w-12 rounded border py-0.5 font-mono text-[10px] ${
+                className={`w-10 shrink-0 rounded border py-0.5 font-mono text-[10px] transition-colors ${
                   visOverlays.sliceXY
                     ? 'border-[#3B82F6]/55 bg-[var(--accent-cobalt-tint)] text-[var(--accent-cobalt-hi)]'
-                    : 'border-[var(--border-default)] text-[var(--text-secondary)]'
+                    : 'border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 XY
@@ -564,19 +565,24 @@ export function LeftPanel3D({
                 min={0.08}
                 max={0.92}
                 step={0.02}
+                disabled={!visOverlays.sliceXY}
                 value={visOverlays.sliceZNorm}
                 onChange={(e) => onVisOverlaysChange({ ...visOverlays, sliceZNorm: Number(e.target.value) })}
                 className="ax-slider flex-1"
+                aria-label="XY cut plane Z position"
               />
+              <span className="telemetry-num w-8 text-right text-[10px] text-[var(--text-secondary)]">
+                {Math.round(visOverlays.sliceZNorm * 100)}%
+              </span>
             </div>
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => onVisOverlaysChange({ ...visOverlays, sliceXZ: !visOverlays.sliceXZ })}
-                className={`w-12 rounded border py-0.5 font-mono text-[10px] ${
+                className={`w-10 shrink-0 rounded border py-0.5 font-mono text-[10px] transition-colors ${
                   visOverlays.sliceXZ
                     ? 'border-[#3B82F6]/55 bg-[var(--accent-cobalt-tint)] text-[var(--accent-cobalt-hi)]'
-                    : 'border-[var(--border-default)] text-[var(--text-secondary)]'
+                    : 'border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 XZ
@@ -586,19 +592,24 @@ export function LeftPanel3D({
                 min={0.08}
                 max={0.92}
                 step={0.02}
+                disabled={!visOverlays.sliceXZ}
                 value={visOverlays.sliceYNorm}
                 onChange={(e) => onVisOverlaysChange({ ...visOverlays, sliceYNorm: Number(e.target.value) })}
                 className="ax-slider flex-1"
+                aria-label="XZ cut plane Y position"
               />
+              <span className="telemetry-num w-8 text-right text-[10px] text-[var(--text-secondary)]">
+                {Math.round(visOverlays.sliceYNorm * 100)}%
+              </span>
             </div>
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => onVisOverlaysChange({ ...visOverlays, sliceYZ: !visOverlays.sliceYZ })}
-                className={`w-12 rounded border py-0.5 font-mono text-[10px] ${
+                className={`w-10 shrink-0 rounded border py-0.5 font-mono text-[10px] transition-colors ${
                   visOverlays.sliceYZ
                     ? 'border-[#3B82F6]/55 bg-[var(--accent-cobalt-tint)] text-[var(--accent-cobalt-hi)]'
-                    : 'border-[var(--border-default)] text-[var(--text-secondary)]'
+                    : 'border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 YZ
@@ -608,10 +619,15 @@ export function LeftPanel3D({
                 min={0.2}
                 max={0.85}
                 step={0.02}
+                disabled={!visOverlays.sliceYZ}
                 value={visOverlays.sliceXNorm}
                 onChange={(e) => onVisOverlaysChange({ ...visOverlays, sliceXNorm: Number(e.target.value) })}
                 className="ax-slider flex-1"
+                aria-label="YZ cut plane X position"
               />
+              <span className="telemetry-num w-8 text-right text-[10px] text-[var(--text-secondary)]">
+                {Math.round(visOverlays.sliceXNorm * 100)}%
+              </span>
             </div>
           </div>
         </div>

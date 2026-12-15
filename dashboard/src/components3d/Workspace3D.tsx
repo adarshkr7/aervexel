@@ -40,6 +40,19 @@ declare global {
   }
 }
 
+/** Serializable 3D workspace state, used to build a round-trippable lab link. */
+export interface ShareParams3D {
+  readonly cadPreset: CadPreset3DId | null;
+  readonly gridId: GridPreset3DId;
+  readonly inletSpeed: number;
+  readonly tau0: number;
+  readonly lesMode: LesMode;
+  readonly transform: CadTransform3D;
+  readonly groundMode: GroundMode3D;
+  readonly refAreaMode: RefAreaMode3D;
+  readonly wallMode: WallMode3D;
+}
+
 function defaultTransformForPreset(preset: CadPreset3DId): {
   transform: CadTransform3D;
   groundMode: GroundMode3D;
@@ -117,6 +130,30 @@ function read3DUrlInit() {
   const pitchDeg =
     Number.isFinite(aoaRaw) && aoaRaw >= -16 && aoaRaw <= 24 ? aoaRaw : defs.transform.pitchDeg;
 
+  const numParam = (key: string, min: number, max: number): number | null => {
+    const raw = params.get(key);
+    if (raw === null) return null;
+    const value = Number(raw);
+    return Number.isFinite(value) && value >= min && value <= max ? value : null;
+  };
+
+  const yawDeg = numParam('yaw', -30, 30) ?? defs.transform.yawDeg;
+  const rollDeg = numParam('roll', -180, 180) ?? defs.transform.rollDeg;
+  const modelScale = numParam('scale', 0.05, 1.5) ?? defs.transform.modelScale;
+  const groundClearance = numParam('clearance', 0, 40) ?? defs.transform.groundClearance;
+
+  const groundParam = params.get('ground');
+  const groundMode: GroundMode3D =
+    groundParam === 'moving-ground' || groundParam === 'free-air' ? groundParam : defs.groundMode;
+
+  const refAreaParam = params.get('refarea');
+  const refAreaMode: RefAreaMode3D =
+    refAreaParam === 'planform' || refAreaParam === 'frontal' ? refAreaParam : defs.refAreaMode;
+
+  const wallParam = params.get('wall3d');
+  const wallMode: WallMode3D =
+    wallParam === 'curved-ibb' || wallParam === 'halfway-bb' ? wallParam : 'halfway-bb';
+
   const lesParam = params.get('les');
   const lesMode: LesMode = lesParam === 'on' ? 'on' : lesParam === 'off' ? 'off' : 'auto';
 
@@ -127,9 +164,10 @@ function read3DUrlInit() {
   return {
     preset,
     gridId,
-    transform: { ...defs.transform, pitchDeg },
-    groundMode: defs.groundMode,
-    refAreaMode: defs.refAreaMode,
+    transform: { ...defs.transform, pitchDeg, yawDeg, rollDeg, modelScale, groundClearance },
+    groundMode,
+    refAreaMode,
+    wallMode,
     inletSpeed,
     tau0,
     lesMode,
@@ -142,21 +180,29 @@ export function Workspace3D({
   rightOpen,
   onCloseLeft,
   onCloseRight,
+  onSwitchTo2D,
   paused,
   flushNonce,
+  fullscreen,
+  onToggleFullscreen,
   onTopBarSync,
+  onShareParams,
 }: {
   readonly leftOpen: boolean;
   readonly rightOpen: boolean;
   readonly onCloseLeft: () => void;
   readonly onCloseRight: () => void;
+  readonly onSwitchTo2D?: () => void;
   readonly paused: boolean;
   readonly flushNonce: number;
+  readonly fullscreen: boolean;
+  readonly onToggleFullscreen: () => void;
   readonly onTopBarSync: (info: {
     readonly status: StatusInfo;
     readonly fps: number | null;
     readonly mcellsPerSec: number | null;
   }) => void;
+  readonly onShareParams: (params: ShareParams3D) => void;
 }) {
   const initRef = useRef(read3DUrlInit());
   const engineRef = useRef<WebGpuD3Q19Backend | null>(null);
@@ -165,6 +211,8 @@ export function Workspace3D({
   const sweepPlanRef = useRef<{
     readonly axis: 'pitch' | 'yaw';
     readonly values: readonly number[];
+    /** Transform captured when the sweep started; every step derives from it. */
+    readonly base: CadTransform3D;
     index: number;
     startedAt: number;
   } | null>(null);
@@ -172,14 +220,13 @@ export function Workspace3D({
   const [bootError, setBootError] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
   const [importingLabel, setImportingLabel] = useState<string | null>(null);
-  const [isFullscreen, setIsFullscreen] = useState(false);
 
   const [gridId, setGridId] = useState<GridPreset3DId>(initRef.current.gridId);
   const [mesh, setMesh] = useState<CadMeshData>(() => createBuiltInCadMesh(initRef.current.preset));
   const [transform, setTransform] = useState<CadTransform3D>(initRef.current.transform);
   const [groundMode, setGroundMode] = useState<GroundMode3D>(initRef.current.groundMode);
   const [refAreaMode, setRefAreaMode] = useState<RefAreaMode3D>(initRef.current.refAreaMode);
-  const [wallMode, setWallMode] = useState<WallMode3D>('halfway-bb');
+  const [wallMode, setWallMode] = useState<WallMode3D>(initRef.current.wallMode);
   const [inletSpeed, setInletSpeed] = useState<number>(initRef.current.inletSpeed);
   const [tau0, setTau0] = useState<number>(initRef.current.tau0);
   const [lesMode, setLesMode] = useState<LesMode>(initRef.current.lesMode);
@@ -194,7 +241,7 @@ export function Workspace3D({
     sliceZNorm: 0.5,
     sliceYNorm: 0.5,
     sliceXNorm: 0.56,
-    sliceField: initRef.current.preset === 'naca0012-wing' ? 'vorticity' : 'speed',
+    sliceField: 'speed',
     streamlines: true,
     qWake: false,
     qThreshold: 0.45,
@@ -281,6 +328,32 @@ export function Workspace3D({
     }
   }, [flushNonce]);
 
+  // Publish the shareable state upward so "Copy Lab Link" can emit a 3D URL.
+  useEffect(() => {
+    onShareParams({
+      cadPreset: mesh.presetId,
+      gridId,
+      inletSpeed,
+      tau0,
+      lesMode,
+      transform,
+      groundMode,
+      refAreaMode,
+      wallMode,
+    });
+  }, [
+    groundMode,
+    gridId,
+    inletSpeed,
+    lesMode,
+    mesh.presetId,
+    onShareParams,
+    refAreaMode,
+    tau0,
+    transform,
+    wallMode,
+  ]);
+
   const status: StatusInfo = snapshot?.settled
     ? {
         label: snapshot.regimeState === 'shedding' ? 'Settled · Periodic' : 'Settled · Steady',
@@ -313,6 +386,7 @@ export function Workspace3D({
     sweepPlanRef.current = null;
     setSweepKind(null);
     setSweepProgressLabel(null);
+    setBaseline(null);
     setMesh(built);
     setTransform(defs.transform);
     setGroundMode(defs.groundMode);
@@ -329,12 +403,11 @@ export function Workspace3D({
       eng.setCad(built, defs.transform);
     }
 
-    // Highlight downstream YZ cross-flow wingtip/C-pillar vortices automatically on wings & Ahmed bodies
+    // Highlight downstream YZ cross-flow wingtip/C-pillar vortices on wings & Ahmed bodies
     setVisOverlays((prev) => {
       const next: VisOverlay3D = {
         ...prev,
         sliceYZ: id === 'naca0012-wing' || id === 'ahmed-25' || id === 'ahmed-35',
-        sliceField: id === 'naca0012-wing' || id === 'ahmed-25' || id === 'ahmed-35' ? 'vorticity' : prev.sliceField,
       };
       eng?.setVisOverlays(next);
       return next;
@@ -357,6 +430,7 @@ export function Workspace3D({
         sweepPlanRef.current = null;
         setSweepKind(null);
         setSweepProgressLabel(null);
+        setBaseline(null);
         setMesh(imported);
         setTransform(nextTransform);
         engineRef.current?.setCad(imported, nextTransform);
@@ -394,6 +468,9 @@ export function Workspace3D({
   }, []);
 
   const handleGridChange = useCallback((next: GridPreset3DId) => {
+    // A different lattice changes the reference px areas, so a pinned baseline
+    // would compare coefficients across incomparable grids.
+    setBaseline(null);
     setGridId(next);
     engineRef.current?.setGrid(GRID_PRESETS_3D[next]);
   }, []);
@@ -444,7 +521,7 @@ export function Workspace3D({
       setSweepPoints([]);
       setSweepKind(axis);
       setLastSweepAxis(axis);
-      sweepPlanRef.current = { axis, values, index: 0, startedAt: Date.now() };
+      sweepPlanRef.current = { axis, values, base: transform, index: 0, startedAt: Date.now() };
       const firstTx: CadTransform3D =
         axis === 'pitch'
           ? { ...transform, pitchDeg: values[0] }
@@ -474,22 +551,26 @@ export function Workspace3D({
     if (!settledReady && !timedOut) return;
 
     const angleDeg = plan.values[plan.index];
-    const cd = snapshot.settled ? snapshot.settledCd : snapshot.cd;
-    const cl = snapshot.settled ? snapshot.settledCl : snapshot.cl;
-    const cs = snapshot.settled ? snapshot.settledCs : snapshot.cs;
-    const pt: SweepPoint3D = {
-      axis: plan.axis,
-      angleDeg,
-      reynolds: snapshot.reynolds,
-      cd,
-      cl,
-      cs,
-      cmPitch: snapshot.cmPitch,
-      cmYaw: snapshot.cmYaw,
-      ld: Math.abs(cd) > 1e-4 ? cl / cd : 0,
-      settled: snapshot.settled,
-    };
-    setSweepPoints((prev) => [...prev, pt]);
+    if (settledReady) {
+      // Only settled samples belong on a polar; a timed-out step would silently
+      // report a transient as a steady coefficient.
+      const cd = snapshot.settledCd;
+      const cl = snapshot.settledCl;
+      const cs = snapshot.settledCs;
+      const pt: SweepPoint3D = {
+        axis: plan.axis,
+        angleDeg,
+        reynolds: snapshot.reynolds,
+        cd,
+        cl,
+        cs,
+        cmPitch: snapshot.cmPitch,
+        cmYaw: snapshot.cmYaw,
+        ld: Math.abs(cd) > 1e-4 ? cl / cd : 0,
+        settled: true,
+      };
+      setSweepPoints((prev) => [...prev, pt]);
+    }
 
     const nextIdx = plan.index + 1;
     if (nextIdx < plan.values.length && engineRef.current) {
@@ -497,17 +578,20 @@ export function Workspace3D({
       plan.startedAt = Date.now();
       const angle = plan.values[nextIdx];
       const nextTx: CadTransform3D =
-        plan.axis === 'pitch' ? { ...transform, pitchDeg: angle } : { ...transform, yawDeg: angle };
+        plan.axis === 'pitch'
+          ? { ...plan.base, pitchDeg: angle }
+          : { ...plan.base, yawDeg: angle };
       setTransform(nextTx);
       engineRef.current.setTransform(nextTx);
       engineRef.current.flush();
-      setSweepProgressLabel(`${nextIdx + 1}/${plan.values.length} (${angle}°)`);
+      const skipped = settledReady ? '' : ' · skipped (no settle)';
+      setSweepProgressLabel(`${nextIdx + 1}/${plan.values.length} (${angle}°)${skipped}`);
     } else {
       sweepPlanRef.current = null;
       setSweepKind(null);
-      setSweepProgressLabel(null);
+      setSweepProgressLabel(settledReady ? null : 'Sweep finished with unsettled steps skipped');
     }
-  }, [snapshot, sweepKind, transform]);
+  }, [snapshot, sweepKind]);
 
   const handlePinBaseline = useCallback(() => {
     if (!snapshot || !snapshot.settled) return;
@@ -601,17 +685,48 @@ export function Workspace3D({
     }, 'image/png');
   }, [baseline, groundMode, mesh.id, mesh.name, mesh.triangleCount, refAreaMode, snapshot, transform, wallMode]);
 
+  const cdHud = snapshot && snapshot.settled ? snapshot.settledCd.toFixed(2) : '—';
+  const clHud =
+    snapshot && snapshot.settled
+      ? `${snapshot.settledCl < 0 ? '−' : '+'}${Math.abs(snapshot.settledCl).toFixed(2)}`
+      : '—';
+
   return (
     <div className="relative flex min-h-0 flex-1 overflow-hidden">
       {bootError ? (
         <div className="absolute inset-0 z-50 flex items-center justify-center bg-[#05070B]/95 p-6">
-          <div className="max-w-md rounded-2xl border border-[#EF4444]/35 bg-[var(--bg-surface)] p-6">
+          <section className="w-full max-w-lg rounded-2xl border border-[#EF4444]/35 bg-[var(--bg-surface)] p-6 shadow-2xl backdrop-blur-xl">
             <h2 className="font-display text-sm font-semibold text-[var(--status-danger)]">
               WebGPU 3D Compute Required
             </h2>
-            <p className="mt-2 text-xs leading-5 text-[var(--text-secondary)]">{bootError}</p>
-          </div>
+            <p className="mt-2 text-xs leading-5 text-[var(--text-primary)]">{bootError}</p>
+            <p className="mt-2 text-xs leading-5 text-[var(--text-secondary)]">
+              The 3D D3Q19 CAD tunnel runs compute shaders over WebGPU storage buffers. Use a
+              WebGPU-capable desktop browser (Chrome/Edge) or switch back to the 2D WebGL2 tunnel.
+            </p>
+            {onSwitchTo2D ? (
+              <button
+                type="button"
+                onClick={onSwitchTo2D}
+                className="mt-4 rounded-lg border border-[#3B82F6]/50 bg-[var(--accent-cobalt-tint)] px-3.5 py-1.5 text-xs font-medium text-[var(--accent-cobalt-hi)] transition-colors hover:bg-[var(--accent-cobalt)] hover:text-white"
+              >
+                Switch to 2D Section
+              </button>
+            ) : null}
+          </section>
         </div>
+      ) : null}
+
+      {leftOpen || rightOpen ? (
+        <button
+          type="button"
+          aria-label="Close open side panel"
+          onClick={() => {
+            onCloseLeft();
+            onCloseRight();
+          }}
+          className="fixed inset-0 top-14 z-30 bg-black/55 backdrop-blur-[1px] lg:hidden"
+        />
       ) : null}
 
       {importError || importingLabel ? (
@@ -680,9 +795,12 @@ export function Workspace3D({
           visOverlays={visOverlays}
           visFields={visFields}
           blockagePct={snapshot?.metrics.blockagePct ?? 0}
+          status={status}
+          cdValue={cdHud}
+          clValue={clHud}
           onDropCadFile={(file) => void handleImportCadFile(file)}
-          isFullscreen={isFullscreen}
-          onToggleFullscreen={() => setIsFullscreen((v) => !v)}
+          isFullscreen={fullscreen}
+          onToggleFullscreen={onToggleFullscreen}
           canvasRefOut={canvasRef}
         />
 

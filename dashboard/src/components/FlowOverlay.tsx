@@ -65,7 +65,7 @@ export function FlowOverlay({
       </div>
 
       {/* Live Tunnel Point Probe Readout */}
-      <div className="hidden items-center gap-3 rounded-lg border border-[var(--border-default)] bg-[var(--bg-panel)] px-2.5 py-1 font-mono text-[10px] text-[var(--text-secondary)] lg:flex">
+      <div className="hidden items-center gap-2.5 rounded-lg border border-[var(--border-default)] bg-[var(--bg-panel)] px-2.5 py-1 font-mono text-[10px] text-[var(--text-secondary)] md:flex">
         {probe ? (
           probe.solid ? (
             <span className="telemetry-num">
@@ -139,7 +139,7 @@ export function FlowOverlay({
               ? 'bg-[var(--status-settled)] text-[var(--bg-viewport)]'
               : pinReady
                 ? 'text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'
-                : 'text-[var(--text-muted)]'
+                : 'cursor-not-allowed text-[var(--text-muted)] opacity-55'
           }`}
         >
           <Icon name="pin" className="h-3.5 w-3.5" />

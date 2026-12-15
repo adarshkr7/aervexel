@@ -1,4 +1,4 @@
-import type { LesMode, LiveForcePoint, RegimeState } from './simulation';
+import type { LesMode, LiveForcePoint, RegimeState, TelemetryPhysicsProfile } from './simulation';
 import type { SpectralAnalysis } from '../engine/SpectralAnalyzer';
 
 export type TunnelMode = '2d' | '3d';
@@ -198,3 +198,17 @@ export const PHYSICS_3D = {
   streamlineCount: 768,
   streamlineTrail: 20,
 } as const;
+
+/**
+ * 3D settling gates. The 3D solver runs at a different cell count and cadence
+ * than the 2D tunnel, so it must not inherit the 2D `PHYSICS` thresholds.
+ */
+export const TELEMETRY_3D: TelemetryPhysicsProfile = {
+  convectiveSettleTime: 2.0,
+  steadyMinConvectiveTime: PHYSICS_3D.steadyMinConvectiveTime,
+  unsteadyMinConvectiveTime: PHYSICS_3D.unsteadyMinConvectiveTime,
+  sheddingReThreshold: 50,
+  minSheddingPeriods: 3,
+  settledWindowSamples: 8,
+  settledMinSamples: 8,
+};

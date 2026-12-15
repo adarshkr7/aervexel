@@ -315,56 +315,69 @@ export function ForceTraceChart({
         </div>
       </div>
 
-      <div className="mt-1.5 h-14 w-full overflow-hidden rounded border border-[var(--border-subtle)] bg-[var(--bg-viewport)]">
+      <div className="relative mt-1.5 h-14 w-full overflow-hidden rounded border border-[var(--border-subtle)] bg-[var(--bg-viewport)]">
         {tab === 'trace' ? (
-          <svg
-            viewBox={`0 0 ${width} ${height}`}
-            preserveAspectRatio="none"
-            className="h-full w-full"
-            aria-label="Live drag and lift force trace"
-          >
-            <line x1={0} y1={zeroY} x2={width} y2={zeroY} stroke="#1B2538" strokeWidth={1} />
-            {baseY !== null ? (
-              <line
-                x1={0}
-                y1={baseY}
-                x2={width}
-                y2={baseY}
-                stroke="#F59E0B"
-                strokeWidth={1}
-                strokeDasharray="4 4"
-                opacity={0.75}
-              />
-            ) : null}
-            {clPath ? <path d={clPath} fill="none" stroke="#10B981" strokeWidth={1.6} opacity={0.92} /> : null}
-            {cdPath ? <path d={cdPath} fill="none" stroke="#3B82F6" strokeWidth={1.8} /> : null}
-          </svg>
-        ) : tab === 'fft' ? (
-          spectrum.length > 0 ? (
+          <>
             <svg
               viewBox={`0 0 ${width} ${height}`}
               preserveAspectRatio="none"
               className="h-full w-full"
-              aria-label="Strouhal power spectral density"
+              aria-label="Live drag and lift force trace"
             >
-              {spectrum.map((bin, idx) => {
-                const x = (bin.st / 0.85) * width;
-                const barW = Math.max(2, width / Math.max(spectrum.length * 1.4, 24));
-                const h = Math.max(1.5, bin.power * (height - 8));
-                const isPeak = bin.power > 0.95;
-                return (
-                  <rect
-                    key={idx}
-                    x={x}
-                    y={height - 4 - h}
-                    width={barW}
-                    height={h}
-                    fill={isPeak ? '#10B981' : '#3B82F6'}
-                    opacity={isPeak ? 1 : 0.7}
-                  />
-                );
-              })}
+              <line x1={0} y1={height * 0.5} x2={width} y2={height * 0.5} stroke="#111A2B" strokeWidth={1} />
+              <line x1={0} y1={zeroY} x2={width} y2={zeroY} stroke="#1B2538" strokeWidth={1} />
+              {baseY !== null ? (
+                <line
+                  x1={0}
+                  y1={baseY}
+                  x2={width}
+                  y2={baseY}
+                  stroke="#F59E0B"
+                  strokeWidth={1}
+                  strokeDasharray="4 4"
+                  opacity={0.75}
+                />
+              ) : null}
+              {clPath ? <path d={clPath} fill="none" stroke="#10B981" strokeWidth={1.6} opacity={0.92} /> : null}
+              {cdPath ? <path d={cdPath} fill="none" stroke="#3B82F6" strokeWidth={1.8} /> : null}
             </svg>
+            <div className="telemetry-num pointer-events-none absolute inset-y-0.5 right-1.5 flex flex-col justify-between text-right text-[8.5px] leading-none text-[var(--text-muted)]">
+              <span>{maxY.toFixed(1)}</span>
+              <span>{minY.toFixed(1)}</span>
+            </div>
+          </>
+        ) : tab === 'fft' ? (
+          spectrum.length > 0 ? (
+            <>
+              <svg
+                viewBox={`0 0 ${width} ${height}`}
+                preserveAspectRatio="none"
+                className="h-full w-full"
+                aria-label="Strouhal power spectral density"
+              >
+                <line x1={0} y1={height * 0.5} x2={width} y2={height * 0.5} stroke="#111A2B" strokeWidth={1} />
+                {spectrum.map((bin, idx) => {
+                  const x = (bin.st / 0.85) * width;
+                  const barW = Math.max(2, width / Math.max(spectrum.length * 1.4, 24));
+                  const h = Math.max(1.5, bin.power * (height - 8));
+                  const isPeak = bin.power > 0.95;
+                  return (
+                    <rect
+                      key={idx}
+                      x={x}
+                      y={height - 4 - h}
+                      width={barW}
+                      height={h}
+                      fill={isPeak ? '#10B981' : '#3B82F6'}
+                      opacity={isPeak ? 1 : 0.7}
+                    />
+                  );
+                })}
+              </svg>
+              <span className="telemetry-num pointer-events-none absolute bottom-0.5 right-1.5 text-[8.5px] leading-none text-[var(--text-muted)]">
+                St 0 → 0.85
+              </span>
+            </>
           ) : (
             <div className="flex h-full items-center justify-center font-mono text-[10px] text-[var(--text-muted)]">
               Accumulating ≥ 32 samples for Hann FFT…
@@ -372,31 +385,37 @@ export function ForceTraceChart({
           )
         ) : tab === 'surface-cp' ? (
           surfaceCp.length >= 2 ? (
-            <svg
-              viewBox={`0 0 ${width} ${height}`}
-              preserveAspectRatio="none"
-              className="h-full w-full"
-              aria-label="Chordwise upper and lower surface pressure coefficient"
-            >
-              <line x1={0} y1={cpZeroY} x2={width} y2={cpZeroY} stroke="#1B2538" strokeWidth={1} />
-              {cpLowerPath ? <path d={cpLowerPath} fill="none" stroke="#F59E0B" strokeWidth={1.6} /> : null}
-              {cpUpperPath ? <path d={cpUpperPath} fill="none" stroke="#3B82F6" strokeWidth={1.8} /> : null}
-              {surfaceFeatures.map((feat, idx) => {
-                const fx = feat.xNorm * width;
-                const fy = 4 + Math.max(0, Math.min(1, (feat.cp - minCp) / Math.max(maxCp - minCp, 1e-4))) * (height - 8);
-                return (
-                  <circle
-                    key={idx}
-                    cx={fx}
-                    cy={fy}
-                    r={3.2}
-                    fill={feat.kind === 'stagnation' ? '#F59E0B' : '#EF4444'}
-                    stroke="#05070B"
-                    strokeWidth={1}
-                  />
-                );
-              })}
-            </svg>
+            <>
+              <svg
+                viewBox={`0 0 ${width} ${height}`}
+                preserveAspectRatio="none"
+                className="h-full w-full"
+                aria-label="Chordwise upper and lower surface pressure coefficient"
+              >
+                <line x1={0} y1={cpZeroY} x2={width} y2={cpZeroY} stroke="#1B2538" strokeWidth={1} />
+                {cpLowerPath ? <path d={cpLowerPath} fill="none" stroke="#F59E0B" strokeWidth={1.6} /> : null}
+                {cpUpperPath ? <path d={cpUpperPath} fill="none" stroke="#3B82F6" strokeWidth={1.8} /> : null}
+                {surfaceFeatures.map((feat, idx) => {
+                  const fx = feat.xNorm * width;
+                  const fy = 4 + Math.max(0, Math.min(1, (feat.cp - minCp) / Math.max(maxCp - minCp, 1e-4))) * (height - 8);
+                  return (
+                    <circle
+                      key={idx}
+                      cx={fx}
+                      cy={fy}
+                      r={3.2}
+                      fill={feat.kind === 'stagnation' ? '#F59E0B' : '#EF4444'}
+                      stroke="#05070B"
+                      strokeWidth={1}
+                    />
+                  );
+                })}
+              </svg>
+              <div className="telemetry-num pointer-events-none absolute inset-y-0.5 right-1.5 flex flex-col justify-between text-right text-[8.5px] leading-none text-[var(--text-muted)]">
+                <span>{minCp.toFixed(1)}</span>
+                <span>+{maxCp.toFixed(1)}</span>
+              </div>
+            </>
           ) : (
             <div className="flex h-full items-center justify-center font-mono text-[10px] text-[var(--text-muted)]">
               Sampling section boundary surface c<sub>p</sub>(x/c)…
@@ -404,35 +423,41 @@ export function ForceTraceChart({
           )
         ) : tab === 'wake' ? (
           wakeRake && wakeRake.samples.length >= 2 ? (
-            <svg
-              viewBox={`0 0 ${width} ${height}`}
-              preserveAspectRatio="none"
-              className="h-full w-full"
-              aria-label="Downstream wake velocity deficit profile u_x/u_0"
-            >
-              <line
-                x1={0}
-                y1={4 + (1 - 1 / 1.3) * (height - 8)}
-                x2={width}
-                y2={4 + (1 - 1 / 1.3) * (height - 8)}
-                stroke="#26344D"
-                strokeDasharray="3 3"
-                strokeWidth={1}
-              />
-              <path
-                d={wakeRake.samples
-                  .map((s, idx) => {
-                    const x = s.yNorm * width;
-                    const norm = Math.max(0, Math.min(1, s.uxRatio / 1.3));
-                    const y = 4 + (1 - norm) * (height - 8);
-                    return `${idx === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`;
-                  })
-                  .join(' ')}
-                fill="none"
-                stroke="#3B82F6"
-                strokeWidth={1.8}
-              />
-            </svg>
+            <>
+              <svg
+                viewBox={`0 0 ${width} ${height}`}
+                preserveAspectRatio="none"
+                className="h-full w-full"
+                aria-label="Downstream wake velocity deficit profile u_x/u_0"
+              >
+                <line
+                  x1={0}
+                  y1={4 + (1 - 1 / 1.3) * (height - 8)}
+                  x2={width}
+                  y2={4 + (1 - 1 / 1.3) * (height - 8)}
+                  stroke="#26344D"
+                  strokeDasharray="3 3"
+                  strokeWidth={1}
+                />
+                <path
+                  d={wakeRake.samples
+                    .map((s, idx) => {
+                      const x = s.yNorm * width;
+                      const norm = Math.max(0, Math.min(1, s.uxRatio / 1.3));
+                      const y = 4 + (1 - norm) * (height - 8);
+                      return `${idx === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`;
+                    })
+                    .join(' ')}
+                  fill="none"
+                  stroke="#3B82F6"
+                  strokeWidth={1.8}
+                />
+              </svg>
+              <div className="telemetry-num pointer-events-none absolute inset-y-0.5 right-1.5 flex flex-col justify-between text-right text-[8.5px] leading-none text-[var(--text-muted)]">
+                <span>1.3 u₀</span>
+                <span>0.0</span>
+              </div>
+            </>
           ) : (
             <div className="flex h-full items-center justify-center font-mono text-[10px] text-[var(--text-muted)]">
               Turn on Wake Rake in Left Panel to inspect downstream velocity deficit u<sub>x</sub>(y)/u<sub>0</sub>…
@@ -445,6 +470,7 @@ export function ForceTraceChart({
             className="h-full w-full"
             aria-label="Automated Polar or Reynolds sweep curve"
           >
+            <line x1={0} y1={height * 0.5} x2={width} y2={height * 0.5} stroke="#111A2B" strokeWidth={1} />
             {sweepKind === 're-sweep' ? (
               <>
                 <path

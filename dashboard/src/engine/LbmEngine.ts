@@ -40,6 +40,7 @@ import {
   createPlateGeometry,
   safeZoneFor,
   stampDisc,
+  stampDiscValue,
   type BodyPlacement,
   type SafeZone,
 } from './presets';
@@ -244,6 +245,8 @@ export class LbmEngine implements ISolverBackend {
   private tau0: number = PHYSICS.baseTau0;
   private perturbStartStep = 0;
   private perturbSpanSteps = 260;
+  /** Set by mask edits; the perturbation is armed once fresh stats exist. */
+  private perturbArmPending = false;
   private readonly fixedSubsteps: number | null;
   private viewMode: ViewMode = 'smoke-vorticity';
   private paused = false;
@@ -731,6 +734,9 @@ export class LbmEngine implements ISolverBackend {
     this.maskDirty = true;
     this.pendingStats = options.stats ?? null;
     this.resetSettlingOnMask = options.resetSettling ?? true;
+    // Vision frames arrive every frame with their own stats; only discrete mask
+    // edits should (re)arm the startup perturbation.
+    if (!options.stats) this.perturbArmPending = true;
   }
 
   clearMask(): void {
@@ -739,24 +745,22 @@ export class LbmEngine implements ISolverBackend {
     this.maskDirty = true;
     this.pendingStats = null;
     this.resetSettlingOnMask = true;
+    this.perturbArmPending = true;
   }
 
   loadCylinder(diameterCells?: number, placement?: BodyPlacement): void {
     const geom = createCylinderGeometry(this.grid, diameterCells, placement);
     this.setMask(geom.mask, { ibb: geom.ibb });
-    this.armPerturbation();
   }
 
   loadPlate(angleDeg = 12, placement?: BodyPlacement): void {
     const geom = createPlateGeometry(this.grid, angleDeg, placement);
     this.setMask(geom.mask, { ibb: geom.ibb });
-    this.armPerturbation();
   }
 
   loadAirfoil(nacaCode = '2412', angleDeg = 6, placement?: BodyPlacement): void {
     const geom = createNacaAirfoilGeometry(this.grid, nacaCode, angleDeg, undefined, placement);
     this.setMask(geom.mask, { ibb: geom.ibb });
-    this.armPerturbation();
   }
 
   perturbWake(): void {
@@ -778,9 +782,13 @@ export class LbmEngine implements ISolverBackend {
     const x = nx * (this.grid.width - 1);
     const y = (1 - ny) * (this.grid.height - 1);
     stampDisc(this.currMask, this.grid, this.safe, x, y, this.brushRadius, erase);
+    // The repainted cells no longer describe the old wall: reset their Bouzidi
+    // fraction to the centred value instead of keeping stale reflection offsets.
+    stampDiscValue(this.currIbb, this.grid, this.safe, x, y, this.brushRadius, 128);
     this.maskDirty = true;
     this.pendingStats = null;
     this.resetSettlingOnMask = true;
+    this.perturbArmPending = true;
     return true;
   }
 
@@ -1136,7 +1144,10 @@ export class LbmEngine implements ISolverBackend {
           cd,
           cl,
         });
-        if (this.forceTrace.length > 200000) this.forceTrace.shift();
+        // Trim in chunks: a bare shift() on a 200k array is O(n) per sample.
+        if (this.forceTrace.length > 200128) {
+          this.forceTrace.splice(0, this.forceTrace.length - 200000);
+        }
       }
 
       if (convectiveTime >= PHYSICS.convectiveSettleTime) {
@@ -1641,6 +1652,13 @@ export class LbmEngine implements ISolverBackend {
       this.forceTrace = [];
     }
     this.resetSettlingOnMask = true;
+
+    // Now that maskStats describes the new body, size the startup kick to the
+    // real chord instead of the previous geometry's.
+    if (this.perturbArmPending) {
+      this.perturbArmPending = false;
+      this.armPerturbation();
+    }
   }
 
   /**

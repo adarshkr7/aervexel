@@ -1,3 +1,5 @@
+import Lenis from 'lenis';
+import 'lenis/dist/lenis.css';
 import { initHeroStreamlines } from './streamlines';
 
 function initStickyHeader(): void {
@@ -217,7 +219,20 @@ function initRevealObserver(): void {
   }
 }
 
+function initSmoothScroll(): void {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const lenis = new Lenis({
+    duration: 1.05,
+    smoothWheel: true,
+    wheelMultiplier: 0.9,
+    anchors: true,
+  });
+  const raf = (time: number): void => { lenis.raf(time); requestAnimationFrame(raf); };
+  requestAnimationFrame(raf);
+}
+
 function bootstrap(): void {
+  initSmoothScroll();
   const heroCanvas = document.querySelector<HTMLCanvasElement>('[data-hero-canvas]');
   if (heroCanvas) {
     initHeroStreamlines(heroCanvas);

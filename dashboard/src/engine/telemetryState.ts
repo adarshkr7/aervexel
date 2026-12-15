@@ -1,8 +1,9 @@
 import {
-  PHYSICS,
+  TELEMETRY_PROFILE_2D,
   type LiveForcePoint,
   type MaskStats,
   type RegimeState,
+  type TelemetryPhysicsProfile,
 } from '../types/simulation';
 import { analyzeSpectrum, findHysteresisCrossingIndices, type SpectralAnalysis } from './SpectralAnalyzer';
 
@@ -44,15 +45,18 @@ export function evaluateTelemetryState(params: {
   readonly videoActive: boolean;
   readonly recentForces: readonly LiveForcePoint[];
   readonly settledHistory: readonly SettledForceSample[];
+  /** Solver-specific telemetry gates; defaults to the 2D profile. */
+  readonly physics?: TelemetryPhysicsProfile;
 }): TelemetryAggregation {
   const { stats, reynolds, convectiveTime, chord, u0, videoActive, recentForces, settledHistory } = params;
+  const profile: TelemetryPhysicsProfile = params.physics ?? TELEMETRY_PROFILE_2D;
   const hasContour = stats.areaPx > 0;
 
   const requiredConvectiveTime = videoActive
-    ? PHYSICS.convectiveSettleTime
-    : reynolds >= PHYSICS.sheddingReThreshold
-      ? PHYSICS.unsteadyMinConvectiveTime
-      : PHYSICS.steadyMinConvectiveTime;
+    ? profile.convectiveSettleTime
+    : reynolds >= profile.sheddingReThreshold
+      ? profile.unsteadyMinConvectiveTime
+      : profile.steadyMinConvectiveTime;
   const pastTimeGate = convectiveTime >= requiredConvectiveTime;
 
   const computeWindowMetrics = (slice: readonly SettledForceSample[]) => {
@@ -101,9 +105,9 @@ export function evaluateTelemetryState(params: {
   } else if (stats.touchesBorder) {
     regimeState = 'open-contour';
   } else if (videoActive) {
-    evalSamples = settledHistory.slice(-PHYSICS.settledWindowSamples);
+    evalSamples = settledHistory.slice(-profile.settledWindowSamples);
     const metrics = computeWindowMetrics(evalSamples);
-    if (pastTimeGate && evalSamples.length >= PHYSICS.settledMinSamples) {
+    if (pastTimeGate && evalSamples.length >= profile.settledMinSamples) {
       settled = true;
       regimeState = spectral.strouhal !== null && metrics.clRms >= 0.015 ? 'shedding' : 'steady';
     }
@@ -120,7 +124,7 @@ export function evaluateTelemetryState(params: {
         poolMean.cl,
         band,
       );
-      if (crossings.length >= PHYSICS.minSheddingPeriods + 1) {
+      if (crossings.length >= profile.minSheddingPeriods + 1) {
         const endIdx = crossings[crossings.length - 1];
         const startCrossingIdx = Math.max(0, crossings.length - 6);
         const startIdx = crossings[startCrossingIdx];
@@ -140,10 +144,10 @@ export function evaluateTelemetryState(params: {
       }
     }
 
-    if (!settled && pool.length >= PHYSICS.settledMinSamples) {
+    if (!settled && pool.length >= profile.settledMinSamples) {
       const steadyTail = pool.slice(-20);
       evalSamples = steadyTail;
-      if (pastTimeGate && steadyTail.length >= PHYSICS.settledMinSamples) {
+      if (pastTimeGate && steadyTail.length >= profile.settledMinSamples) {
         const mid = Math.floor(steadyTail.length / 2);
         const m1 = computeWindowMetrics(steadyTail.slice(0, mid));
         const m2 = computeWindowMetrics(steadyTail.slice(mid));

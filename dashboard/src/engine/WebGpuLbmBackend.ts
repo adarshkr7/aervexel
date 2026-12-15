@@ -209,6 +209,8 @@ export class WebGpuLbmBackend implements ISolverBackend {
   private tau0: number = PHYSICS.baseTau0;
   private perturbStartStep = 0;
   private perturbSpanSteps = 260;
+  /** Set by mask edits; the perturbation is armed once fresh stats exist. */
+  private perturbArmPending = false;
   private readonly fixedSubsteps: number | null;
   private viewMode: ViewMode = 'smoke-vorticity';
   private paused = false;
@@ -758,6 +760,7 @@ export class WebGpuLbmBackend implements ISolverBackend {
     this.maskDirty = true;
     this.pendingStats = options.stats ?? null;
     this.resetSettlingOnMask = options.resetSettling ?? true;
+    if (!options.stats) this.perturbArmPending = true;
   }
 
   clearMask(): void {
@@ -766,24 +769,22 @@ export class WebGpuLbmBackend implements ISolverBackend {
     this.maskDirty = true;
     this.pendingStats = null;
     this.resetSettlingOnMask = true;
+    this.perturbArmPending = true;
   }
 
   loadCylinder(diameterCells?: number, placement?: BodyPlacement): void {
     const geom = createCylinderGeometry(this.grid, diameterCells, placement);
     this.setMask(geom.mask, { ibb: geom.ibb });
-    this.armPerturbation();
   }
 
   loadPlate(angleDeg = 12, placement?: BodyPlacement): void {
     const geom = createPlateGeometry(this.grid, angleDeg, placement);
     this.setMask(geom.mask, { ibb: geom.ibb });
-    this.armPerturbation();
   }
 
   loadAirfoil(nacaCode = '2412', angleDeg = 6, placement?: BodyPlacement): void {
     const geom = createNacaAirfoilGeometry(this.grid, nacaCode, angleDeg, undefined, placement);
     this.setMask(geom.mask, { ibb: geom.ibb });
-    this.armPerturbation();
   }
 
   paintAt(clientX: number, clientY: number, erase = false): boolean {
@@ -799,6 +800,7 @@ export class WebGpuLbmBackend implements ISolverBackend {
     this.maskDirty = true;
     this.pendingStats = null;
     this.resetSettlingOnMask = true;
+    this.perturbArmPending = true;
     return true;
   }
 
@@ -1212,8 +1214,8 @@ export class WebGpuLbmBackend implements ISolverBackend {
       pendingMacroCopy = true;
     }
 
-    this.steps += this.substeps;
-    this.settleSteps += this.substeps;
+    this.steps += activeSubsteps;
+    this.settleSteps += activeSubsteps;
     this.frameCounter += 1;
     return { forceSlot: pendingForceSlot, macroCopy: pendingMacroCopy };
   }
@@ -1291,7 +1293,10 @@ export class WebGpuLbmBackend implements ISolverBackend {
           cd,
           cl,
         });
-        if (this.forceTrace.length > 200000) this.forceTrace.shift();
+        // Trim in chunks: a bare shift() on a 200k array is O(n) per sample.
+        if (this.forceTrace.length > 200128) {
+          this.forceTrace.splice(0, this.forceTrace.length - 200000);
+        }
       }
 
       if (convectiveTime >= PHYSICS.convectiveSettleTime) {
@@ -1463,6 +1468,11 @@ export class WebGpuLbmBackend implements ISolverBackend {
       this.forceTrace = [];
     }
     this.resetSettlingOnMask = true;
+
+    if (this.perturbArmPending) {
+      this.perturbArmPending = false;
+      this.armPerturbation();
+    }
   }
 
   private uploadGhostOverlay(): void {

@@ -13,7 +13,7 @@ import { Icon } from './components/Icons';
 import { LeftPanel, type LabPresetId } from './components/LeftPanel';
 import { RightPanel } from './components/RightPanel';
 import { TopBar, type StatusInfo } from './components/TopBar';
-import { Workspace3D } from './components3d/Workspace3D';
+import { Workspace3D, type ShareParams3D } from './components3d/Workspace3D';
 import { bootGlContext, type GlCapabilities } from './engine/glContext';
 import { WebGL2MrtBackend } from './engine/LbmEngine';
 import type { ISolverBackend, WebGpuSupportInfo } from './engine/SolverBackend';
@@ -82,7 +82,6 @@ interface UrlOptions {
   readonly lesMode: LesMode;
   readonly wallMode: WallMode;
   readonly backend: SolverBackendKind;
-  readonly smagorinskyExplicit: boolean;
   readonly smagorinskyCs: number;
   readonly inletSpeed: number;
   readonly tau0: number;
@@ -150,7 +149,10 @@ function readUrlOptions(): UrlOptions {
           ? 'ultra'
           : 'standard';
   const backendParam = params.get('backend');
-  const backend: SolverBackendKind = backendParam === 'webgpu' ? 'webgpu-compute' : 'webgl2-mrt';
+  // Camera compositing only exists on the WebGL2 path, so a vision scene must
+  // not boot the WebGPU backend.
+  const backend: SolverBackendKind =
+    backendParam === 'webgpu' && scene !== 'desk' && scene !== 'webcam' ? 'webgpu-compute' : 'webgl2-mrt';
   const wallParam = params.get('wall');
   const wallMode: WallMode = wallParam === 'bb' || wallParam === 'halfway' ? 'halfway-bb' : 'curved-ibb';
   const viewParam = params.get('view');
@@ -162,8 +164,6 @@ function readUrlOptions(): UrlOptions {
         : 'smoke-vorticity';
   const lesParam = params.get('les');
   const smagParam = params.get('smag');
-  const smagorinskyExplicit =
-    lesParam === 'auto' || lesParam === 'on' || lesParam === 'off' || smagParam === '0' || smagParam === '1';
   const lesMode: LesMode =
     lesParam === 'on'
       ? 'on'
@@ -233,7 +233,6 @@ function readUrlOptions(): UrlOptions {
     lesMode,
     wallMode,
     backend,
-    smagorinskyExplicit,
     smagorinskyCs,
     inletSpeed,
     tau0,
@@ -355,6 +354,7 @@ export default function App() {
     readonly startAngle: number;
   } | null>(null);
   const lastDragUploadAtRef = useRef(0);
+  const share3DRef = useRef<ShareParams3D | null>(null);
 
   const [boot, setBoot] = useState<BootState>({ status: 'probing' });
   const [tunnelMode, setTunnelMode] = useState<TunnelMode>(URL_OPTIONS.tunnelMode);
@@ -412,6 +412,7 @@ export default function App() {
   const [rightOpen, setRightOpen] = useState(false);
   const [scopeOpen, setScopeOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [fullscreen3D, setFullscreen3D] = useState(false);
 
   const [maskMode, setMaskMode] = useState<MaskMode>('empty-desk');
   const [sensitivity, setSensitivity] = useState(60);
@@ -428,6 +429,15 @@ export default function App() {
     readonly kind: VisionSourceKind;
     readonly label: string;
   } | null>(null);
+
+  useEffect(() => {
+    if (isVisionScene(scene) && backendKind === 'webgpu-compute') {
+      setBackendKind('webgl2-mrt');
+      setVisionError(
+        'The WebGPU backend does not composite camera frames. Switched to WebGL2 to keep Desk/Webcam capture working.',
+      );
+    }
+  }, [backendKind, scene]);
 
   useEffect(() => {
     if (tunnelMode !== '2d') return;
@@ -812,12 +822,14 @@ export default function App() {
     [],
   );
 
-  const resetCaptureState = useCallback(() => {
+  const resetCaptureState = useCallback((options?: { readonly keepBaseline?: boolean }) => {
     frozenRef.current = false;
     setSnapFrozen(false);
-    setBaseline(null);
-    setBaselineNote(null);
-    engineRef.current?.clearBaselineA();
+    if (!options?.keepBaseline) {
+      setBaseline(null);
+      setBaselineNote(null);
+      engineRef.current?.clearBaselineA();
+    }
     smoothedSilhouetteRef.current = null;
     lastSilhouetteAtRef.current = 0;
     setDisplaySilhouette(null);
@@ -825,7 +837,11 @@ export default function App() {
 
   const handleScene = useCallback(
     (next: SceneId) => {
-      resetCaptureState();
+      // Baseline A is the A/B reference body: it must survive a comparison
+      // between two different shapes (that is the whole `bluff-vs-foil` flow),
+      // but not a switch into a camera/vision scene.
+      const keepBaseline = isDraggableBodyScene(scene) && isDraggableBodyScene(next);
+      resetCaptureState({ keepBaseline });
       setVisionError(null);
       setActiveLabPreset(null);
       customPolygonRef.current = null;
@@ -840,8 +856,12 @@ export default function App() {
       if (next === 'cylinder' || next === 'airfoil' || next === 'plate' || next === 'draw') {
         engine.setVideoActive(false);
         applyScene(engine, next, cylinderDiameter, plateAngle, nacaCode, null, null);
+        // New solid in the same fluid: restart the field so the previous wake
+        // is not credited to the new body.
+        engine.flush();
       } else {
         engine.clearMask();
+        engine.flush();
       }
     },
     [cylinderDiameter, nacaCode, plateAngle, resetCaptureState, scene],
@@ -1050,20 +1070,25 @@ export default function App() {
     });
   }, []);
 
+  const handleShare3DParams = useCallback((params: ShareParams3D) => {
+    share3DRef.current = params;
+  }, []);
+
   const toggleFullscreen = useCallback(() => {
-    const box = tunnelBoxRef.current;
-    if (document.fullscreenElement) {
-      void document.exitFullscreen().catch(() => setIsFullscreen(false));
-      return;
-    }
-    setIsFullscreen((prev) => {
-      const next = !prev;
-      if (next && box?.requestFullscreen) {
+    // The CSS `fixed inset-0` class is the source of truth for the immersive
+    // layout; the Fullscreen API only hides the browser chrome. Keep the two
+    // decoupled so a rejected request can never leave the UI stranded.
+    const next = !isFullscreen;
+    setIsFullscreen(next);
+    if (next) {
+      const box = tunnelBoxRef.current;
+      if (box?.requestFullscreen) {
         void box.requestFullscreen().catch(() => undefined);
       }
-      return next;
-    });
-  }, []);
+    } else if (document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => undefined);
+    }
+  }, [isFullscreen]);
 
   useEffect(() => {
     const onFullscreenChange = () => {
@@ -1118,16 +1143,59 @@ export default function App() {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+      if (target) {
+        const tag = target.tagName;
+        // Never steal keys from form controls or editable regions — a focused
+        // <select> must keep Space/Enter for itself.
+        if (
+          tag === 'INPUT' ||
+          tag === 'TEXTAREA' ||
+          tag === 'SELECT' ||
+          tag === 'OPTION' ||
+          target.isContentEditable
+        ) {
+          return;
+        }
+      }
+      // Leave browser/OS chords (Ctrl+R reload, Ctrl+P print, …) alone.
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+
+      const in3D = tunnelMode === '3d';
+
       if (event.code === 'Space') {
+        if (in3D) return;
         event.preventDefault();
         toggleSnap();
       } else if (event.key === 'p' || event.key === 'P') {
-        togglePause();
+        if (in3D) {
+          setPaused((previous) => !previous);
+        } else {
+          togglePause();
+        }
+      } else if (event.key === 'r' || event.key === 'R') {
+        if (in3D) {
+          setFlushNonce3D((n) => n + 1);
+          setPaused(false);
+        } else {
+          flush();
+        }
+      } else if (event.key === 'f' || event.key === 'F') {
+        if (in3D) {
+          setFullscreen3D((previous) => !previous);
+        } else {
+          toggleFullscreen();
+        }
+      } else if (event.key === 'Escape' && !document.fullscreenElement) {
+        setIsFullscreen(false);
+        setFullscreen3D(false);
+        setLeftOpen(false);
+        setRightOpen(false);
+      } else if (in3D) {
+        // Remaining shortcuts are 2D-only (view presets, baseline pinning,
+        // grid/particle toggles, calibration).
+        return;
       } else if (event.key === 'b' || event.key === 'B') {
         pinBaseline();
-      } else if (event.key === 'r' || event.key === 'R') {
-        flush();
       } else if (event.key === '1') {
         handleView('smoke-vorticity');
       } else if (event.key === '2') {
@@ -1140,10 +1208,6 @@ export default function App() {
         toggleParticles();
       } else if (event.key === 'c' || event.key === 'C') {
         calibrate();
-      } else if (event.key === 'f' || event.key === 'F') {
-        toggleFullscreen();
-      } else if (event.key === 'Escape' && !document.fullscreenElement) {
-        setIsFullscreen(false);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -1158,6 +1222,7 @@ export default function App() {
     toggleParticles,
     togglePause,
     toggleSnap,
+    tunnelMode,
   ]);
 
   const clientToLattice = useCallback(
@@ -1393,17 +1458,21 @@ export default function App() {
   }, []);
 
   const handleToggleBackend = useCallback(() => {
-    setBackendKind((prev) => {
-      const next: SolverBackendKind = prev === 'webgpu-compute' ? 'webgl2-mrt' : 'webgpu-compute';
-      if (next === 'webgpu-compute' && webGpuInfo && !webGpuInfo.supported) {
-        return prev;
+    const next: SolverBackendKind =
+      backendKind === 'webgpu-compute' ? 'webgl2-mrt' : 'webgpu-compute';
+    if (next === 'webgpu-compute') {
+      if (webGpuInfo && !webGpuInfo.supported) return;
+      if (isVisionScene(scene)) {
+        setVisionError(
+          'Desk/Webcam capture composites the camera frame into the lattice, which only the WebGL2 backend does. Stay on WebGL2 for vision scenes.',
+        );
+        return;
       }
-      if (next === 'webgl2-mrt' && gridId === 'ultra') {
-        setGridId('fine');
-      }
-      return next;
-    });
-  }, [gridId, webGpuInfo]);
+    } else if (gridId === 'ultra') {
+      setGridId('fine');
+    }
+    setBackendKind(next);
+  }, [backendKind, gridId, scene, webGpuInfo]);
 
   const handleToggleWakeRake = useCallback(() => {
     setWakeRakeEnabled((prev) => {
@@ -1417,12 +1486,21 @@ export default function App() {
     });
   }, [wakeRakeXNorm]);
 
-  const handleWakeRakeXChange = useCallback((xNorm: number) => {
-    const clamped = Math.max(0.35, Math.min(0.88, xNorm));
-    setWakeRakeXNorm(clamped);
-    setWakeRakeEnabled(true);
-    engineRef.current?.setWakeRake(true, clamped);
-  }, []);
+  const handleWakeRakeXChange = useCallback(
+    (xNorm: number) => {
+      // Same bounds the solver clamps to, so the handle never lies about
+      // where the rake actually sits.
+      const clamped = Math.max(0.15, Math.min(0.92, xNorm));
+      setWakeRakeXNorm(clamped);
+      if (!wakeRakeEnabled) {
+        setWakeRakeEnabled(true);
+        setAnalysisTab('wake');
+        engineRef.current?.setSurfaceCpEnabled(false);
+      }
+      engineRef.current?.setWakeRake(true, clamped);
+    },
+    [wakeRakeEnabled],
+  );
 
   const applyImportedGeometryText = useCallback(
     (fileName: string, text: string) => {
@@ -1666,30 +1744,53 @@ export default function App() {
 
   const handleCopyLabLink = useCallback(() => {
     const params = new URLSearchParams();
-    params.set('scene', scene);
-    params.set('grid', gridId);
-    params.set(
-      'view',
-      viewMode === 'velocity-wake'
-        ? 'velocity'
-        : viewMode === 'pressure-cp'
-          ? 'pressure'
-          : 'smoke',
-    );
-    params.set('les', lesMode);
-    params.set('wall', wallMode === 'halfway-bb' ? 'bb' : 'ibb');
-    params.set('backend', backendKind === 'webgpu-compute' ? 'webgpu' : 'webgl2');
-    params.set('cs', smagorinskyCs.toFixed(2));
-    params.set('u0', inletSpeed.toFixed(3));
-    params.set('tau', tau0.toFixed(3));
-    if (scene === 'cylinder') params.set('d', String(cylinderDiameter));
-    if (scene === 'plate' || scene === 'airfoil') params.set('aoa', String(plateAngle));
-    if (scene === 'airfoil') params.set('naca', nacaCode);
-    if (bodyPlacementRef.current?.cx !== undefined && bodyPlacementRef.current?.cy !== undefined) {
-      params.set('cx', Math.round(bodyPlacementRef.current.cx).toString());
-      params.set('cy', Math.round(bodyPlacementRef.current.cy).toString());
+    if (tunnelMode === '3d') {
+      const share = share3DRef.current;
+      params.set('mode', '3d');
+      if (share) {
+        if (share.cadPreset) params.set('cad', share.cadPreset);
+        params.set('grid3d', share.gridId);
+        params.set('u0', share.inletSpeed.toFixed(3));
+        params.set('tau', share.tau0.toFixed(3));
+        params.set('les', share.lesMode);
+        params.set(
+          'aoa',
+          (Math.round(share.transform.pitchDeg * 10) / 10).toString(),
+        );
+        params.set('yaw', (Math.round(share.transform.yawDeg * 10) / 10).toString());
+        params.set('roll', (Math.round(share.transform.rollDeg * 10) / 10).toString());
+        params.set('scale', share.transform.modelScale.toFixed(3));
+        params.set('clearance', share.transform.groundClearance.toFixed(2));
+        params.set('ground', share.groundMode);
+        params.set('refarea', share.refAreaMode);
+        params.set('wall3d', share.wallMode);
+      }
+    } else {
+      params.set('scene', scene);
+      params.set('grid', gridId);
+      params.set(
+        'view',
+        viewMode === 'velocity-wake'
+          ? 'velocity'
+          : viewMode === 'pressure-cp'
+            ? 'pressure'
+            : 'smoke',
+      );
+      params.set('les', lesMode);
+      params.set('wall', wallMode === 'halfway-bb' ? 'bb' : 'ibb');
+      params.set('backend', backendKind === 'webgpu-compute' ? 'webgpu' : 'webgl2');
+      params.set('cs', smagorinskyCs.toFixed(2));
+      params.set('u0', inletSpeed.toFixed(3));
+      params.set('tau', tau0.toFixed(3));
+      if (scene === 'cylinder') params.set('d', String(cylinderDiameter));
+      if (scene === 'plate' || scene === 'airfoil') params.set('aoa', String(plateAngle));
+      if (scene === 'airfoil') params.set('naca', nacaCode);
+      if (bodyPlacementRef.current?.cx !== undefined && bodyPlacementRef.current?.cy !== undefined) {
+        params.set('cx', Math.round(bodyPlacementRef.current.cx).toString());
+        params.set('cy', Math.round(bodyPlacementRef.current.cy).toString());
+      }
+      if (activeLabPreset) params.set('preset', activeLabPreset);
     }
-    if (activeLabPreset) params.set('preset', activeLabPreset);
     const nextUrl = `${window.location.origin}${window.location.pathname}?${params.toString()}`;
     window.history.replaceState(null, '', `?${params.toString()}`);
     if (navigator.clipboard?.writeText) {
@@ -1709,6 +1810,7 @@ export default function App() {
     scene,
     smagorinskyCs,
     tau0,
+    tunnelMode,
     viewMode,
     wallMode,
   ]);
@@ -2028,13 +2130,31 @@ export default function App() {
           rightOpen={rightOpen}
           onCloseLeft={() => setLeftOpen(false)}
           onCloseRight={() => setRightOpen(false)}
+          onSwitchTo2D={() => {
+            setTunnelMode('2d');
+            setPaused(false);
+          }}
           paused={paused}
           flushNonce={flushNonce3D}
+          fullscreen={fullscreen3D}
+          onToggleFullscreen={() => setFullscreen3D((previous) => !previous)}
+          onShareParams={handleShare3DParams}
           onTopBarSync={setSync3DTopBar}
         />
       ) : (
         /* Workbench 3-Zone Body: Left Controls Rail | Center Rectangular Tunnel Box | Right Telemetry Rail */
         <div className="relative flex min-h-0 flex-1 overflow-hidden">
+          {leftOpen || rightOpen ? (
+            <button
+              type="button"
+              aria-label="Close open side panel"
+              onClick={() => {
+                setLeftOpen(false);
+                setRightOpen(false);
+              }}
+              className="fixed inset-0 top-14 z-30 bg-black/55 backdrop-blur-[1px] lg:hidden"
+            />
+          ) : null}
         <LeftPanel
           open={leftOpen}
           onClose={() => setLeftOpen(false)}
@@ -2086,6 +2206,10 @@ export default function App() {
           onGridChange={handleGrid}
           viewMode={viewMode}
           onViewChange={handleView}
+          gridVisible={gridVisible}
+          particlesEnabled={particlesEnabled}
+          onToggleGrid={toggleGrid}
+          onToggleParticles={toggleParticles}
           visionScene={visionScene}
           maskMode={maskMode}
           onMaskModeChange={setMaskMode}

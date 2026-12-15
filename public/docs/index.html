@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#071321" />
+    <title>Documentation — Aervexel</title>
+    <meta
+      name="description"
+      content="How Aervexel works: setup, capture, simulation, controls, validation, and model limits."
+    />
+    <link rel="icon" href="/favicon.png" />
+    <link rel="stylesheet" href="/docs/docs.css" />
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="/">AERVEXEL<span> / DOCS</span></a>
+      <nav>
+        <a href="/#how-it-works">Workflow</a>
+        <a href="/#benchmarks">Validation</a>
+        <a class="button" href="/dashboard/?scene=desk&feed=hostile">Open demo ↗</a>
+      </nav>
+    </header>
+
+    <aside>
+      <b>IN THIS GUIDE</b>
+      <a href="#overview">Overview</a>
+      <a href="#start">Quick start</a>
+      <a href="#capture">Capture &amp; mask</a>
+      <a href="#solver">Flow solver</a>
+      <a href="#compare">A/B comparison</a>
+      <a href="#controls">Controls</a>
+      <a href="#limits">Limits &amp; privacy</a>
+      <a href="#validation">Validation</a>
+    </aside>
+
+    <main>
+      <p class="eyebrow">THE AERVEXEL FIELD GUIDE · 01</p>
+      <h1>See what your shape<br /><i>does to the air.</i></h1>
+      <p class="lead">
+        A practical guide to the browser-based wind tunnel: from the first camera frame to a
+        measured prototype comparison.
+      </p>
+      <a class="button" href="/dashboard/?scene=desk&feed=hostile">Launch the desk demo ↗</a>
+
+      <section id="overview">
+        <p class="eyebrow">01 / OVERVIEW</p>
+        <h2>A wind tunnel in a browser tab.</h2>
+        <p>
+          Aervexel combines a local vision pipeline with a WebGL2 lattice-Boltzmann solver. Present a
+          paper or cardboard section to a camera or video clip, extract its silhouette, and place it
+          into a live 2D flow field. Smoke, wake views, and force readouts help you observe how
+          revisions change the flow in real time.
+        </p>
+        <div class="callouts">
+          <article>
+            <b>Capture</b>
+            <p>
+              Live webcam, local MP4 clip, synthetic hostile desk feed, or hand-drawn bodies and
+              built-in presets.
+            </p>
+          </article>
+          <article>
+            <b>Simulate</b>
+            <p>
+              GPU-accelerated D2Q9 flow on a 384 × 192 lattice by default with RGBA32F precision.
+            </p>
+          </article>
+          <article>
+            <b>Compare</b>
+            <p>
+              Pin a settled baseline contour and compare relative section coefficients (c<sub>d</sub>,
+              c<sub>l</sub>) across revisions.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section id="start">
+        <p class="eyebrow">02 / QUICK START</p>
+        <h2>Run your first experiment.</h2>
+        <ol>
+          <li>
+            <strong>Try without a camera:</strong> Open the
+            <a href="/dashboard/?scene=desk&feed=hostile">desk demo</a> to explore the full
+            vision-to-solver pipeline immediately.
+          </li>
+          <li>
+            <strong>Connect a webcam:</strong> Select the webcam feed and allow browser camera
+            access. For best results, point the camera down at a clean, evenly lit desk surface.
+          </li>
+          <li>
+            <strong>Calibrate the background:</strong> Clear the desk and press <kbd>C</kbd> to
+            capture an empty-desk reference before placing your prototype.
+          </li>
+          <li>
+            <strong>Position the section:</strong> Center a high-contrast paper or cardboard shape
+            inside the safe zone. Check the live mask preview to verify a clean, closed contour.
+          </li>
+          <li>
+            <strong>Freeze &amp; trim:</strong> Press <kbd>Space</kbd> to freeze the silhouette.
+            Drag across any support stick or stray shadow pixels to erase them from the mask.
+          </li>
+          <li>
+            <strong>Settle &amp; compare:</strong> Wait for the wake and force trace to stabilize,
+            press <kbd>B</kbd> to pin Baseline A, modify your physical shape, and capture Prototype B.
+          </li>
+        </ol>
+        <p class="note">
+          Camera permission is needed only for a live webcam. The synthetic desk feed, video file
+          input, and drawing mode work without it.
+        </p>
+      </section>
+
+      <section id="capture">
+        <p class="eyebrow">03 / CAPTURE &amp; MASK</p>
+        <h2>From pixels to a solid section.</h2>
+        <p>
+          The vision path supports both an empty-desk difference mode (recommended for fixed
+          setups) and a zero-calibration silhouette mode. Every frame passes through a multi-stage
+          cleanup pipeline at 15–20 Hz before touching the solver:
+        </p>
+        <ul>
+          <li>
+            <strong>Temporal smoothing &amp; hysteresis:</strong> Confidence-aware filtering
+            suppresses frame-to-frame edge jitter without smearing intentional movement.
+          </li>
+          <li>
+            <strong>Morphological close (3 × 3):</strong> Fills small pinholes and bridges minor
+            contour gaps so the solid boundary stays watertight.
+          </li>
+          <li>
+            <strong>Safe-zone crop &amp; largest component:</strong> Crops away outer frame margins
+            and keeps only the largest connected silhouette, preventing stray border-cell leaks.
+          </li>
+          <li>
+            <strong>Contour metrics:</strong> Computes chord length, frontal height, tunnel blockage
+            percentage, and border contact warnings automatically.
+          </li>
+        </ul>
+        <p>
+          In frozen vision scenes, <strong>drag</strong> to trim unwanted mask pixels (such as a
+          holding stick); hold <kbd>Shift</kbd> + <strong>drag</strong> to restore solid pixels. In
+          Draw mode, drag to paint solid geometry and use <kbd>Shift</kbd> + drag or right-drag to
+          erase.
+        </p>
+      </section>
+
+      <section id="solver">
+        <p class="eyebrow">04 / FLOW SOLVER</p>
+        <h2>A 2D model you can inspect.</h2>
+        <p>
+          The main solver implements the D2Q9 lattice-Boltzmann method in WebGL2 using
+          <code>RGBA32F</code> floating-point render targets. Each simulation step updates nine
+          discrete velocity populations per cell:
+        </p>
+        <ul>
+          <li>
+            <strong>Boundary conditions:</strong> Velocity inlet on the left, convective/open
+            outlet on the right, free-slip top and bottom tunnel walls, and halfway bounce-back on
+            solid body cells.
+          </li>
+          <li>
+            <strong>Turbulence &amp; stability:</strong> BGK collision relaxation paired with
+            wall-safe Smagorinsky subgrid-scale viscosity to keep high-shear wakes stable.
+          </li>
+          <li>
+            <strong>Dye advection:</strong> Passive scalar smoke streams injected upstream to
+            visualize separation, shear layers, and vortex shedding.
+          </li>
+          <li>
+            <strong>Force reduction:</strong> Momentum exchange on solid boundary cells is reduced
+            on the GPU and read back periodically to drive the live force trace.
+          </li>
+        </ul>
+        <p>
+          Press <kbd>1</kbd> for smoke + signed vorticity (highlighting clockwise and
+          counter-clockwise rotation), <kbd>2</kbd> for velocity magnitude + wake reverse-flow, or
+          <kbd>G</kbd> to overlay the lattice grid. The lattice is a numerical model; the
+          visualization is not a physical smoke test.
+        </p>
+      </section>
+
+      <section id="compare">
+        <p class="eyebrow">05 / COMPARISON</p>
+        <h2>Compare revisions fairly.</h2>
+        <p>
+          Because 2D tunnel blockage and camera scale strongly affect raw drag and lift, Aervexel is
+          designed around controlled relative A/B comparisons:
+        </p>
+        <ol>
+          <li>
+            Freeze your first shape (<kbd>Space</kbd>) and let the wake settle until the force trace
+            stabilizes.
+          </li>
+          <li>
+            Press <kbd>B</kbd> to pin <strong>Baseline A</strong>. Its silhouette remains visible as
+            a ghost reference overlay.
+          </li>
+          <li>
+            Place Prototype B at the same distance and orientation, freeze, and compare the
+            percentage deltas (Δc<sub>d</sub>, Δc<sub>l</sub>).
+          </li>
+        </ol>
+        <p>
+          A <strong>matched-scale</strong> badge appears when the blockage difference between
+          Baseline A and Prototype B is within 3 percentage points. Keep camera placement, lighting,
+          and tunnel speed consistent between captures. Coefficients are lowercase section indices
+          (c<sub>d</sub>, c<sub>l</sub>) for relative experiments, not certified design data.
+        </p>
+      </section>
+
+      <section id="controls">
+        <p class="eyebrow">06 / CONTROLS</p>
+        <h2>Keyboard &amp; mouse shortcuts.</h2>
+        <div class="table-wrap">
+          <table>
+            <tr>
+              <th>Input</th>
+              <th>Action</th>
+            </tr>
+            <tr>
+              <td><kbd>Space</kbd></td>
+              <td>Snap/freeze the silhouette or return to live feed</td>
+            </tr>
+            <tr>
+              <td><kbd>P</kbd></td>
+              <td>Pause or resume simulation</td>
+            </tr>
+            <tr>
+              <td><kbd>B</kbd></td>
+              <td>Pin settled frozen contour as Baseline A</td>
+            </tr>
+            <tr>
+              <td><kbd>R</kbd></td>
+              <td>Reset flow and dye while keeping mask and baseline</td>
+            </tr>
+            <tr>
+              <td><kbd>C</kbd></td>
+              <td>Calibrate the empty desk</td>
+            </tr>
+            <tr>
+              <td><kbd>1</kbd> / <kbd>2</kbd></td>
+              <td>Switch between Smoke + vorticity and Velocity + wake views</td>
+            </tr>
+            <tr>
+              <td><kbd>G</kbd></td>
+              <td>Toggle lattice grid overlay</td>
+            </tr>
+            <tr>
+              <td>Drag (frozen)</td>
+              <td>Trim mask pixels; <kbd>Shift</kbd> + drag restores</td>
+            </tr>
+            <tr>
+              <td>Drag (draw mode)</td>
+              <td>Paint solid geometry; <kbd>Shift</kbd> + drag or right-drag erases</td>
+            </tr>
+          </table>
+        </div>
+      </section>
+
+      <section id="limits">
+        <p class="eyebrow">07 / PRIVACY &amp; SCOPE</p>
+        <h2>Know what the result means.</h2>
+        <ul>
+          <li>
+            <strong>Local processing:</strong> Camera frames are processed locally in your browser
+            tab and are never uploaded by Aervexel.
+          </li>
+          <li>
+            <strong>2D extruded model:</strong> This is a 2D section instrument for wake dynamics
+            and relative comparisons. It does not model 3D tip vortices or generate 3D aircraft
+            polars.
+          </li>
+          <li>
+            <strong>Numerical sensitivity:</strong> Results depend on mask quality, tunnel blockage,
+            lattice resolution, boundary conditions, and browser/GPU behavior.
+          </li>
+          <li>
+            <strong>WebGL2 requirement:</strong> Requires WebGL2 with
+            <code>EXT_color_buffer_float</code> and <code>RGBA32F</code> renderability. Unsupported
+            devices display a compatibility notice.
+          </li>
+          <li>
+            <strong>Synthetic demo feed:</strong> The built-in desk feed is synthetic and labeled as
+            a demo. Use your own camera or MP4 clip for real captured imagery.
+          </li>
+        </ul>
+      </section>
+
+      <section id="validation">
+        <p class="eyebrow">08 / VALIDATION</p>
+        <h2>Benchmarks with context.</h2>
+        <p>
+          Recorded validation checks include a cylinder vortex-shedding case at Re ≈ 158.4
+          (measured Strouhal number <code>0.2122</code> on a 384 × 192 lattice, D = 32),
+          segmentation jitter comparisons showing <code>−73…80%</code> jitter reduction on a frozen
+          subject in the hostile feed, and <code>0</code> border cells uploaded in normal-mode runs.
+        </p>
+        <p>
+          The benchmark notes distinguish software-rasterizer checks from real target-hardware
+          performance; target GPU measurements are not claimed where they have not been recorded.
+        </p>
+        <a href="https://github.com/aervexel-cfd/aervexel/blob/main/docs/BENCHMARKS.md">
+          Read the full benchmark protocol ↗
+        </a>
+      </section>
+
+      <footer>
+        <span>AERVEXEL · FIELD GUIDE</span>
+        <a href="/">Back to landing page ↑</a>
+      </footer>
+    </main>
+  </body>
+</html>

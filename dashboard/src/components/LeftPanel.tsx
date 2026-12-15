@@ -80,6 +80,10 @@ export function LeftPanel<TScene extends string>({
   onGridChange,
   viewMode,
   onViewChange,
+  gridVisible = false,
+  particlesEnabled = false,
+  onToggleGrid,
+  onToggleParticles,
   visionScene,
   maskMode,
   onMaskModeChange,
@@ -156,6 +160,10 @@ export function LeftPanel<TScene extends string>({
   readonly onGridChange: (next: GridPresetId) => void;
   readonly viewMode: ViewMode;
   readonly onViewChange: (next: ViewMode) => void;
+  readonly gridVisible?: boolean;
+  readonly particlesEnabled?: boolean;
+  readonly onToggleGrid?: () => void;
+  readonly onToggleParticles?: () => void;
   readonly visionScene: boolean;
   readonly maskMode: MaskMode;
   readonly onMaskModeChange: (next: MaskMode) => void;
@@ -215,9 +223,10 @@ export function LeftPanel<TScene extends string>({
 
   return (
     <aside
+      aria-label="2D Wind Tunnel Controls"
       className={`${
-        open ? 'fixed inset-y-0 left-0 top-14 z-30 flex' : 'hidden'
-      } w-[264px] shrink-0 flex-col divide-y divide-[var(--border-subtle)] overflow-y-auto border-r border-[var(--border-subtle)] bg-[var(--bg-panel)] panel-scroll lg:static lg:flex`}
+        open ? 'fixed inset-y-0 left-0 top-14 z-40 flex shadow-2xl' : 'hidden'
+      } w-[264px] shrink-0 flex-col divide-y divide-[var(--border-subtle)] overflow-y-auto border-r border-[var(--border-subtle)] bg-[var(--bg-panel)] panel-scroll lg:static lg:z-auto lg:flex lg:shadow-none`}
     >
       {/* Mobile drawer header */}
       <div className="flex items-center justify-between px-3.5 py-2.5 lg:hidden">
@@ -341,6 +350,34 @@ export function LeftPanel<TScene extends string>({
               ariaLabel="View mode"
             />
           </div>
+          {onToggleGrid && onToggleParticles ? (
+            <div className="col-span-2 grid grid-cols-2 gap-1.5 pt-0.5">
+              <button
+                type="button"
+                onClick={onToggleGrid}
+                className={`flex items-center justify-center gap-1.5 rounded-lg border py-1.5 text-[11px] font-medium transition-colors ${
+                  gridVisible
+                    ? 'border-[#3B82F6]/50 bg-[var(--accent-cobalt-tint)] text-[var(--accent-cobalt-hi)]'
+                    : 'border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <Icon name="grid" className="h-3.5 w-3.5" />
+                Lattice
+              </button>
+              <button
+                type="button"
+                onClick={onToggleParticles}
+                className={`flex items-center justify-center gap-1.5 rounded-lg border py-1.5 text-[11px] font-medium transition-colors ${
+                  particlesEnabled
+                    ? 'border-[#10B981]/50 bg-[#10B981]/15 text-[var(--status-settled)]'
+                    : 'border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <Icon name="wave" className="h-3.5 w-3.5" />
+                Tracers
+              </button>
+            </div>
+          ) : null}
         </div>
       </div>
 
@@ -603,7 +640,10 @@ export function LeftPanel<TScene extends string>({
                   aria-label="Airfoil angle of attack"
                 />
                 <div className="telemetry-num mt-1 flex items-center justify-between text-[9px] text-[var(--text-muted)]">
-                  <span>NACA {nacaCode} · c ≈ 56 px</span>
+                  <span>
+                    NACA {nacaCode} · c{' '}
+                    {stats && stats.chordLength > 0 ? `${Math.round(stats.chordLength)} px` : '—'}
+                  </span>
                   <span>Drag body to reposition</span>
                 </div>
               </div>
@@ -730,8 +770,8 @@ export function LeftPanel<TScene extends string>({
                 </span>
                 <input
                   type="range"
-                  min={0.35}
-                  max={0.9}
+                  min={0.15}
+                  max={0.92}
                   step={0.02}
                   value={wakeRakeXNorm}
                   onChange={(event) => onWakeRakeXChange(Number(event.target.value))}
@@ -759,7 +799,7 @@ export function LeftPanel<TScene extends string>({
               className={`rounded border px-1.5 py-0.5 font-mono text-[9px] font-medium transition-colors ${
                 mrtEnabled
                   ? 'border-[#10B981]/50 bg-[#10B981]/15 text-[var(--status-settled)]'
-                  : 'border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
+                  : 'border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
               }`}
             >
               {mrtEnabled ? 'MRT' : 'BGK'}
@@ -773,7 +813,7 @@ export function LeftPanel<TScene extends string>({
                   ? 'border-[#EF4444]/50 bg-[#EF4444]/15 text-[var(--status-danger)]'
                   : effectiveLes
                     ? 'border-[#3B82F6]/50 bg-[var(--accent-cobalt-tint)] text-[var(--accent-cobalt-hi)]'
-                    : 'border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
+                    : 'border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
               }`}
             >
               LES {lesMode === 'auto' ? `AUTO (${effectiveLes ? 'ON' : 'OFF'})` : lesMode.toUpperCase()}
@@ -830,7 +870,7 @@ export function LeftPanel<TScene extends string>({
           <input
             type="range"
             min={0.0}
-            max={0.11}
+            max={0.12}
             step={0.005}
             value={inletSpeed}
             onChange={(event) => onInletSpeedChange(Number(event.target.value))}

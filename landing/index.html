@@ -2,63 +2,49 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#0F1724" />
-    <link rel="icon" type="image/png" href="/favicon.png" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#071321" />
     <meta
       name="description"
-      content="Aervexel: browser-native 2D Lattice Boltzmann wind tunnel for paper and cardboard prototypes. WebGL2 D2Q9 solver, local vision pipeline, no install."
+      content="Aervexel turns tabletop prototypes into live airflow experiments in your browser."
     />
-    <title>Aervexel — Make Air Visible</title>
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Aervexel — Make air visible" />
+    <meta property="og:description" content="A browser wind tunnel for real-world prototypes." />
+    <meta property="og:image" content="/dashboard-desk.png" />
+    <title>Aervexel — Make air visible</title>
+    <link rel="icon" href="/favicon.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600&display=swap"
+      href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="/landing/src/styles.css" />
-    <noscript>
-      <style>
-        .reveal {
-          opacity: 1 !important;
-          transform: none !important;
-        }
-      </style>
-    </noscript>
   </head>
   <body>
-    <a class="skip-link" href="#main-content">Skip to main content</a>
+    <a class="skip-link" href="#main-content">Skip to content</a>
 
-    <!-- 1. Floating Pill-Tab Navigation -->
     <header class="site-header" data-site-header>
       <div class="container nav-inner">
-        <a class="brand-link" href="#top" aria-label="Aervexel home">
-          <img
-            class="brand-logo"
-            src="/logo.png"
-            alt="Aervexel three-line wave mark"
-            width="42"
-            height="42"
-          />
-          <span class="brand-wordmark">Aervexel</span>
+        <a class="brand-link" href="#top">
+          <img class="brand-logo" src="/logo.png" alt="" />
+          <span class="brand-wordmark">aervexel<span class="brand-period">.</span></span>
         </a>
-
-        <nav class="nav-dock" aria-label="Primary navigation">
-          <a class="nav-pill is-active" href="#product" data-nav-pill aria-current="location">Product</a>
+        <nav class="nav-dock" aria-label="Primary">
           <a class="nav-pill" href="#how-it-works" data-nav-pill>How it works</a>
-          <a class="nav-pill" href="#benchmarks" data-nav-pill>Benchmarks</a>
-          <a class="nav-pill" href="#faq" data-nav-pill>FAQ</a>
+          <a class="nav-pill" href="#product" data-nav-pill>Explore</a>
+          <a class="nav-pill" href="#benchmarks" data-nav-pill>Validation</a>
+          <a class="nav-pill" href="/docs/index.html">Docs</a>
         </nav>
-
         <div class="nav-actions">
-          <a class="btn btn-primary nav-cta" href="/dashboard/">Open dashboard</a>
+          <a class="btn btn-primary nav-cta" href="/dashboard/?scene=desk&feed=hostile">Launch demo ↗</a>
           <button
-            class="nav-menu-btn"
             type="button"
+            class="nav-menu-btn"
+            data-menu-open
             aria-expanded="false"
             aria-controls="mobile-nav-sheet"
-            data-menu-open
           >
             Menu
           </button>
@@ -66,649 +52,296 @@
       </div>
     </header>
 
-    <!-- Mobile full-width glass sheet -->
     <div class="mobile-sheet" id="mobile-nav-sheet" data-mobile-sheet hidden>
       <div class="mobile-sheet-top">
-        <a class="brand-link" href="#top" aria-label="Aervexel home">
-          <img
-            class="brand-logo"
-            src="/logo.png"
-            alt="Aervexel three-line wave mark"
-            width="42"
-            height="42"
-          />
-          <span class="brand-wordmark">Aervexel</span>
-        </a>
-        <button class="nav-menu-btn" type="button" aria-label="Close navigation menu" data-menu-close>
-          Close
-        </button>
+        <span class="brand-wordmark">aervexel<span class="brand-period">.</span></span>
+        <button type="button" class="mobile-sheet-close" data-menu-close>Close</button>
       </div>
-
-      <nav class="mobile-sheet-links" aria-label="Mobile navigation">
-        <a class="mobile-sheet-link" href="#product">Product <span>01</span></a>
-        <a class="mobile-sheet-link" href="#how-it-works">How it works <span>02</span></a>
-        <a class="mobile-sheet-link" href="#benchmarks">Benchmarks <span>03</span></a>
-        <a class="mobile-sheet-link" href="#faq">FAQ <span>04</span></a>
+      <nav class="mobile-sheet-links" aria-label="Mobile">
+        <a class="mobile-sheet-link" href="#how-it-works">How it works</a>
+        <a class="mobile-sheet-link" href="#product">Explore</a>
+        <a class="mobile-sheet-link" href="#benchmarks">Validation</a>
+        <a class="mobile-sheet-link" href="/docs/index.html">Documentation</a>
       </nav>
-
       <div class="mobile-sheet-actions">
-        <a class="btn btn-primary" href="/dashboard/">
-          Open the dashboard <span aria-hidden="true">→</span>
-        </a>
-        <a class="btn btn-ghost" href="/dashboard/?scene=desk&feed=hostile">Try the desk demo</a>
+        <a class="btn btn-primary" href="/dashboard/?scene=desk&feed=hostile">Launch demo ↗</a>
       </div>
     </div>
 
     <main id="main-content">
-      <!-- 2. Full-Bleed Wind Tunnel Hero -->
-      <section class="hero" id="top" aria-labelledby="hero-title">
+      <section class="hero" id="top">
         <canvas class="hero-canvas" data-hero-canvas aria-hidden="true"></canvas>
-        <div class="hero-vignette" aria-hidden="true"></div>
-        <div class="grain-overlay" aria-hidden="true"></div>
-
+        <div class="hero-vignette"></div>
         <div class="container hero-content">
           <div class="hero-copy-block">
-            <p class="kicker">
-              <span class="kicker-dot" aria-hidden="true"></span>
-              Browser-native · WebGL2 · No install
-            </p>
-            <h1 class="hero-title" id="hero-title">Make air visible.</h1>
+            <p class="kicker"><span class="kicker-dot"></span>THE DESK-SIDE WIND TUNNEL</p>
+            <h1 class="hero-title">
+              Your next idea,<br />
+              <em>put to the air.</em>
+            </h1>
             <p class="hero-subcopy">
-              A browser-native 2D lattice-Boltzmann wind tunnel for paper and cardboard prototypes.
-              Point a camera, snap the silhouette, and watch the wake settle in real time.
+              Turn a paper prototype into a live airflow experiment. Capture its shape, see the wake
+              form, and compare the forces—all in your browser.
             </p>
             <div class="hero-actions">
-              <a class="btn btn-primary" href="/dashboard/">
-                Open the dashboard <span aria-hidden="true">→</span>
-              </a>
-              <a class="btn btn-ghost" href="/dashboard/?scene=desk&feed=hostile">
-                Try the desk demo
-              </a>
+              <a class="btn btn-primary" href="/dashboard/?scene=desk&feed=hostile">Try the live demo ↗</a>
+              <a class="btn btn-ghost" href="#how-it-works">See how it works ↓</a>
             </div>
+            <p class="hero-note">NO INSTALL · CAMERA STAYS LOCAL · BUILT FOR QUICK ITERATION</p>
           </div>
 
-          <aside class="hero-card" aria-label="Live desk capture overview">
-            <div class="hero-card-body">
-              <div>
-                <p class="kicker">
-                  <span class="kicker-dot" aria-hidden="true"></span>
-                  Live desk capture
-                </p>
-                <p class="hero-card-text">
-                  Hold a card inside the safe zone, snap the contour, and watch the wake settle. No
-                  install, no upload.
-                </p>
-              </div>
-              <div class="hero-card-actions">
-                <a class="btn btn-primary btn-sm" href="/dashboard/">Launch dashboard</a>
-              </div>
-            </div>
-
+          <aside class="hero-card">
             <div class="preview-frame">
               <img
                 class="preview-frame-shot"
                 src="/dashboard-desk.png"
-                alt="Aervexel dashboard with a cardboard cutout tracked inside the safe zone beside the live flow field."
-                width="1440"
-                height="900"
-                loading="eager"
-                decoding="async"
+                alt="Aervexel live desk capture dashboard"
               />
-              <div class="preview-frame-scrim" aria-hidden="true"></div>
-              <span class="preview-frame-title">live desk capture</span>
+              <div class="preview-frame-scrim"></div>
+              <span class="preview-frame-title">LIVE DESK CAPTURE <i aria-hidden="true">●</i></span>
+            </div>
+            <div class="hero-card-body">
+              <span class="mono-label">01 / CAPTURE → SIMULATE</span>
+              <p class="hero-card-text">From a cutout on your desk to a moving wake in seconds.</p>
+              <a class="text-link" href="/dashboard/?scene=desk&feed=hostile">Open the instrument ↗</a>
             </div>
           </aside>
         </div>
+        <div class="hero-index">A BROWSER-NATIVE FLOW LAB <span>01 — 04</span></div>
       </section>
 
-      <!-- 3. Proof Strip -->
-      <section class="proof-strip" aria-label="Technical specifications">
-        <div class="container">
-          <div class="proof-grid">
-            <div class="proof-item">384 × 192 lattice</div>
-            <div class="proof-item">15–20 Hz vision pipeline</div>
-            <div class="proof-item">60 FPS target</div>
-            <div class="proof-item">0 install</div>
-          </div>
+      <section class="proof-strip">
+        <div class="container proof-grid">
+          <div class="proof-item"><b>384 × 192</b><span>simulation lattice</span></div>
+          <div class="proof-item"><b>15–20 Hz</b><span>vision pipeline</span></div>
+          <div class="proof-item"><b>100% local</b><span>camera processing</span></div>
+          <div class="proof-item"><b>Zero setup</b><span>runs in browser</span></div>
         </div>
       </section>
 
-      <!-- 4. The Problem (Open Editorial Split) -->
-      <section class="section" aria-labelledby="problem-heading">
-        <div class="container problem-grid">
-          <div class="problem-left reveal">
-            <p class="section-tag">Why Aervexel</p>
-            <h2 class="section-heading problem-heading" id="problem-heading">
-              Physical wind tunnels are slow. Desktop CFD is heavy. Paper prototypes deserve better.
-            </h2>
-          </div>
-
-          <div class="problem-right">
-            <p class="reveal">
-              Physical wind tunnels demand lab time, rigid mounts, and calibration before a single
-              cut card enters the stream. Desktop CFD suites trade that rig for mesh generation,
-              boundary setup, and workstation queues.
-            </p>
-            <p class="reveal">
-              Testing folded paper by eye against a desk fan gives intuition without numbers.
-              Aervexel sits between both worlds as a live browser-native instrument built for fast,
-              repeatable relative comparisons.
-            </p>
-
-            <figure class="ab-sketch reveal">
-              <div class="ab-sketch-header">
-                <span class="mono-label">Relative section A / B · |Δblockage| ≤ 3 pp</span>
-                <div class="ab-legend">
-                  <span class="ab-legend-swatch ab-legend-a"><i aria-hidden="true"></i>Baseline A</span>
-                  <span class="ab-legend-swatch ab-legend-b"><i aria-hidden="true"></i>Prototype B</span>
-                </div>
-              </div>
-              <svg viewBox="0 0 560 96" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-                <line x1="0" y1="48" x2="560" y2="48" stroke="#22374F" stroke-width="0.75" stroke-dasharray="3 4" />
-                <line x1="146" y1="10" x2="146" y2="86" stroke="#22374F" stroke-width="0.75" />
-                <line x1="274" y1="10" x2="274" y2="86" stroke="#22374F" stroke-width="0.75" />
-                <!-- Upper & lower streamline envelopes -->
-                <path d="M16 28C118 28 164 16 238 22C322 29 420 24 548 28" stroke="#0F4C81" stroke-width="1" />
-                <path d="M16 70C118 70 164 82 238 76C322 69 420 74 548 70" stroke="#0F4C81" stroke-width="1" />
-                <!-- Baseline A chord -->
-                <path
-                  d="M146 48C152 34 194 31 274 42C242 52 170 55 146 48Z"
-                  stroke="#85BCE7"
-                  stroke-width="1.15"
-                  stroke-dasharray="3 3"
-                />
-                <!-- Prototype B cambered adjustment -->
-                <path
-                  d="M146 49C154 36 198 35 274 52C238 58 168 58 146 49Z"
-                  fill="rgba(78, 157, 218, 0.1)"
-                  stroke="#4E9DDA"
-                  stroke-width="1.35"
-                />
-                <!-- Wake deflection trace -->
-                <path d="M274 52C344 59 420 42 548 50" stroke="#4E9DDA" stroke-width="1.15" />
-              </svg>
-              <figcaption class="ab-sketch-caption">
-                Pin Baseline A as a ghost contour, bend or re-cut the physical card, and read
-                percentage drag and lift deltas at matched scale.
-              </figcaption>
-            </figure>
-          </div>
+      <section class="section intro">
+        <div class="container intro-grid">
+          <p class="section-tag">A SMALLER LOOP FOR BIG IDEAS</p>
+          <h2 class="section-heading">
+            Skip the lab queue.<br />
+            <span>Keep the useful physics.</span>
+          </h2>
+          <p class="intro-copy">
+            Traditional CFD can make a quick shape change feel like a project. Aervexel gives
+            students, makers, and curious teams a fast way to see how a section moves air—and
+            whether a revision changes the wake.
+          </p>
         </div>
       </section>
 
-      <!-- 5. How It Works (4 Steps) -->
-      <section class="section section-bordered" id="how-it-works" aria-labelledby="how-heading">
+      <section class="section section-bordered" id="how-it-works">
         <div class="container">
-          <div class="section-header reveal">
-            <h2 class="section-heading" id="how-heading">From folded card to settled wake in four steps.</h2>
+          <div class="section-header">
+            <p class="section-tag">THE WORKFLOW</p>
+            <h2 class="section-heading">Make. Capture. Compare.</h2>
           </div>
-
           <div class="steps-strip">
-            <article class="step-cell reveal">
-              <div class="step-index">01 / Feed</div>
-              <svg class="step-schematic" viewBox="0 0 220 52" fill="none" aria-hidden="true">
-                <rect x="1" y="8" width="60" height="36" rx="3" stroke="#22374F" stroke-width="1.1" />
-                <circle cx="31" cy="26" r="9" stroke="#4E9DDA" stroke-width="1.2" />
-                <line x1="61" y1="16" x2="128" y2="6" stroke="#22374F" stroke-width="1" stroke-dasharray="3 3" />
-                <line x1="61" y1="36" x2="128" y2="46" stroke="#22374F" stroke-width="1" stroke-dasharray="3 3" />
-                <rect x="128" y="6" width="88" height="40" rx="2" stroke="#2E81C2" stroke-width="1" />
-              </svg>
-              <h3 class="step-title">Point</h3>
-              <p class="step-desc">Point a webcam, load an MP4 clip, or run the synthetic demo feed.</p>
+            <article class="step-cell">
+              <span class="step-index">01 / FEED</span>
+              <h3>Bring a shape</h3>
+              <p>Use your webcam, a video clip, or the built-in desk demo.</p>
             </article>
-
-            <article class="step-cell reveal" style="--reveal-delay: 60ms">
-              <div class="step-index">02 / Freeze</div>
-              <svg class="step-schematic" viewBox="0 0 220 52" fill="none" aria-hidden="true">
-                <rect x="1" y="6" width="218" height="40" rx="2" stroke="#22374F" stroke-width="1" stroke-dasharray="3 3" />
-                <path d="M56 26C62 17 98 16 146 24C122 31 74 32 56 26Z" stroke="#4E9DDA" stroke-width="1.3" />
-                <line x1="104" y1="30" x2="104" y2="48" stroke="#8199B7" stroke-width="1.1" stroke-dasharray="2 2" />
-                <line x1="94" y1="36" x2="114" y2="36" stroke="#85BCE7" stroke-width="1.2" />
-              </svg>
-              <h3 class="step-title">Snap</h3>
-              <p class="step-desc">Freeze the contour, trim the holding stick, and keep the safe zone clean.</p>
+            <article class="step-cell">
+              <span class="step-index">02 / CAPTURE</span>
+              <h3>Find the contour</h3>
+              <p>Extract a silhouette and trim the mask right on screen.</p>
             </article>
-
-            <article class="step-cell reveal" style="--reveal-delay: 120ms">
-              <div class="step-index">03 / Gate</div>
-              <svg class="step-schematic" viewBox="0 0 220 52" fill="none" aria-hidden="true">
-                <path d="M1 14H86C116 14 148 10 219 16" stroke="#2E81C2" stroke-width="1" />
-                <path d="M1 26H76C114 26 148 33 219 23" stroke="#4E9DDA" stroke-width="1.25" />
-                <path d="M1 38H86C116 38 148 42 219 34" stroke="#2E81C2" stroke-width="1" />
-                <line x1="162" y1="4" x2="162" y2="48" stroke="#85BCE7" stroke-width="1" stroke-dasharray="2 3" />
-              </svg>
-              <h3 class="step-title">Settle</h3>
-              <p class="step-desc">The wake convects until telemetry unlocks after the settling gate.</p>
+            <article class="step-cell">
+              <span class="step-index">03 / SIMULATE</span>
+              <h3>Watch the wake</h3>
+              <p>Run a browser-based 2D flow simulation and follow force readouts.</p>
             </article>
-
-            <article class="step-cell reveal" style="--reveal-delay: 180ms">
-              <div class="step-index">04 / Compare</div>
-              <svg class="step-schematic" viewBox="0 0 220 52" fill="none" aria-hidden="true">
-                <line x1="1" y1="26" x2="219" y2="26" stroke="#22374F" stroke-width="0.75" stroke-dasharray="2 3" />
-                <path d="M52 25C58 16 94 15 142 23C118 30 70 31 52 25Z" stroke="#85BCE7" stroke-width="1.15" stroke-dasharray="3 3" />
-                <path d="M52 27C60 18 98 18 144 31C116 36 68 36 52 27Z" stroke="#4E9DDA" stroke-width="1.35" />
-              </svg>
-              <h3 class="step-title">Compare</h3>
-              <p class="step-desc">Pin Baseline A, change the object, and compare Prototype B at matched scale.</p>
+            <article class="step-cell">
+              <span class="step-index">04 / ITERATE</span>
+              <h3>Compare versions</h3>
+              <p>Pin a baseline, change the prototype, and compare relative results.</p>
             </article>
           </div>
+          <a class="btn btn-primary" href="/dashboard/?scene=desk&feed=hostile">Start with the desk demo ↗</a>
         </div>
       </section>
 
-      <!-- 6. Capabilities Grid (3x2) -->
-      <section class="section section-bordered" aria-labelledby="capabilities-heading">
-        <div class="container">
-          <div class="section-header reveal">
-            <h2 class="section-heading" id="capabilities-heading">Built as an optical-flow bench.</h2>
+      <section class="section section-bordered" id="product">
+        <div class="container product-grid">
+          <div>
+            <p class="section-tag">THE INSTRUMENT</p>
+            <h2 class="section-heading">A live view of what the air is doing.</h2>
+            <p class="intro-copy">
+              Flow field, tracked silhouette, and force telemetry in one workspace. Switch views to
+              inspect the tunnel or bring the experiment back to your desk.
+            </p>
+            <div class="showcase-tabs">
+              <button
+                type="button"
+                class="showcase-tab is-active"
+                data-showcase-tab
+                data-src="/dashboard-desk.png"
+                data-alt="Desk camera capture and flow simulation"
+                aria-pressed="true"
+              >
+                Desk capture
+              </button>
+              <button
+                type="button"
+                class="showcase-tab"
+                data-showcase-tab
+                data-src="/dashboard-tunnel.png"
+                data-alt="Aervexel flow tunnel workspace"
+                aria-pressed="false"
+              >
+                Flow tunnel
+              </button>
+            </div>
+            <a class="text-link" href="/dashboard/">Explore the dashboard ↗</a>
           </div>
-
-          <div class="capabilities-grid">
-            <article class="cap-card reveal">
-              <svg class="cap-icon" width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                <rect x="2.5" y="2.5" width="15" height="15" rx="2" stroke="currentColor" stroke-width="1.5" />
-                <path d="M2.5 10H17.5M10 2.5V17.5" stroke="currentColor" stroke-width="1.5" />
-              </svg>
-              <h3 class="cap-title">Real-time D2Q9 solver</h3>
-              <p class="cap-desc">WebGL2, 3+1 RGBA32F MRT, Zou–He inlet, sponge outlet.</p>
-            </article>
-
-            <article class="cap-card reveal" style="--reveal-delay: 60ms">
-              <svg class="cap-icon" width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                <path d="M3 6.5V3H6.5M13.5 3H17V6.5M17 13.5V17H13.5M6.5 17H3V13.5" stroke="currentColor" stroke-width="1.5" />
-                <circle cx="10" cy="10" r="2.75" stroke="currentColor" stroke-width="1.5" />
-              </svg>
-              <h3 class="cap-title">Vision pipeline</h3>
-              <p class="cap-desc">Segmentation, adaptive smoothing, safe-zone crop, PCA chord, blockage.</p>
-            </article>
-
-            <article class="cap-card reveal" style="--reveal-delay: 120ms">
-              <svg class="cap-icon" width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                <path d="M3.5 11.5C4.5 7 9 6 16 8.5C12.5 12 6.5 13 3.5 11.5Z" stroke="currentColor" stroke-width="1.5" />
-                <path d="M2 5H6.5M13.5 15H18" stroke="currentColor" stroke-width="1.5" />
-              </svg>
-              <h3 class="cap-title">AR compositing</h3>
-              <p class="cap-desc">Camera pixels only inside the solid cells, with a brand-blue rim.</p>
-            </article>
-
-            <article class="cap-card reveal" style="--reveal-delay: 0ms">
-              <svg class="cap-icon" width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                <rect x="2.5" y="4.5" width="8" height="11" rx="1.5" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2.5 2" />
-                <rect x="9.5" y="4.5" width="8" height="11" rx="1.5" stroke="currentColor" stroke-width="1.5" />
-              </svg>
-              <h3 class="cap-title">Baseline A/B</h3>
-              <p class="cap-desc">Freeze, trim, pin, and compare two physical prototypes.</p>
-            </article>
-
-            <article class="cap-card reveal" style="--reveal-delay: 60ms">
-              <svg class="cap-icon" width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                <path d="M2.5 13.5L6.5 9.5L10.5 11.5L17.5 4.5" stroke="currentColor" stroke-width="1.5" />
-                <path d="M2.5 16.5H17.5" stroke="currentColor" stroke-width="1.5" />
-              </svg>
-              <h3 class="cap-title">Live telemetry</h3>
-              <p class="cap-desc">Drag, lift, wake unsteadiness, Reynolds number, convective time.</p>
-            </article>
-
-            <article class="cap-card reveal" style="--reveal-delay: 120ms">
-              <svg class="cap-icon" width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                <circle cx="10" cy="10" r="7.25" stroke="currentColor" stroke-width="1.5" />
-                <path d="M10 6.5V10.5M10 13.25V13.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
-              </svg>
-              <h3 class="cap-title">Honest by design</h3>
-              <p class="cap-desc">2D section indices, measured benchmarks, no invented claims.</p>
-            </article>
-          </div>
+          <figure class="showcase-frame">
+            <img
+              class="showcase-shot"
+              data-showcase-img
+              src="/dashboard-desk.png"
+              alt="Desk camera capture and flow simulation"
+              loading="lazy"
+            />
+          </figure>
         </div>
       </section>
 
-      <!-- 7. Product Showcase -->
-      <section class="section section-bordered" id="product" aria-labelledby="showcase-heading">
+      <section class="section section-bordered" id="benchmarks">
         <div class="container">
-          <div class="section-header reveal">
-            <h2 class="section-heading" id="showcase-heading">
-              Flow field, desk mask, and section telemetry side by side.
-            </h2>
+          <div class="section-header">
+            <p class="section-tag">MEASURED, NOT MARKETED</p>
+            <h2 class="section-heading">Show your working.</h2>
           </div>
-
-          <div class="showcase-stage reveal">
-            <div class="showcase-frame" role="region" aria-label="Aervexel dashboard preview">
-              <div class="showcase-chrome">
-                <span class="mono-label">dashboard preview · 384 × 192 · D2Q9</span>
-                <div class="showcase-tabs" role="group" aria-label="Dashboard view selector">
-                  <button
-                    class="showcase-tab is-active"
-                    type="button"
-                    aria-pressed="true"
-                    data-showcase-tab
-                    data-src="/dashboard-desk.png"
-                    data-alt="Aervexel dashboard running the desk capture scene with safe-zone crop, smoke streamlines, and section telemetry."
-                  >
-                    Desk capture
-                  </button>
-                  <button
-                    class="showcase-tab"
-                    type="button"
-                    aria-pressed="false"
-                    data-showcase-tab
-                    data-src="/dashboard-tunnel.png"
-                    data-alt="Aervexel dashboard running the Re 158 cylinder validation scene with settled drag and lift telemetry."
-                  >
-                    Cylinder Re 158
-                  </button>
-                </div>
-              </div>
-
-              <div class="showcase-viewport">
-                <img
-                  class="showcase-shot"
-                  src="/dashboard-desk.png"
-                  alt="Aervexel dashboard running the desk capture scene with safe-zone crop, smoke streamlines, and section telemetry."
-                  width="1440"
-                  height="900"
-                  loading="lazy"
-                  decoding="async"
-                  data-showcase-img
-                />
-              </div>
-            </div>
-
-            <div class="showcase-callouts">
-              <div class="callout-item">
-                <span class="callout-name">mask + safe zone</span>
-                <p class="callout-detail">
-                  Safe-zone crop, largest-component contour, and stick trim keep border cells at
-                  zero.
-                </p>
-              </div>
-              <div class="callout-item">
-                <span class="callout-name">telemetry</span>
-                <p class="callout-detail">
-                  5 Hz force readback reporting c_d, c_l, Reynolds number, and convective time t*.
-                </p>
-              </div>
-              <div class="callout-item">
-                <span class="callout-name">A/B baseline</span>
-                <p class="callout-detail">
-                  Pin settled Baseline A as a ghost contour and read percentage deltas at matched
-                  scale.
-                </p>
-              </div>
-            </div>
-
-            <div class="showcase-footer">
-              <p class="showcase-caption">The whole instrument, in one browser tab.</p>
-              <a class="text-link" href="/dashboard/">
-                Explore the dashboard <span aria-hidden="true">→</span>
-              </a>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- 8. Measured, Not Marketed -->
-      <section class="section section-bordered" id="benchmarks" aria-labelledby="benchmarks-heading">
-        <div class="container">
-          <div class="section-header reveal">
-            <p class="section-tag">Benchmarks</p>
-            <h2 class="section-heading" id="benchmarks-heading">Numbers we can defend.</h2>
-          </div>
-
           <div class="benchmarks-strip">
-            <article class="stat-cell reveal">
-              <div>
-                <div class="stat-value stat-value-accent">0.2122</div>
-                <p class="stat-desc">
-                  Strouhal at Re 158.4 (Roshko fit 0.1836, +15.6%). A three-diameter control reduces
-                  the excess to +6.1% at 8.9% blockage.
-                </p>
-              </div>
-              <div class="stat-meta">384 × 192 cylinder · D = 32 nominal</div>
+            <article class="stat-cell">
+              <b class="stat-value">0.2122</b>
+              <p class="stat-desc">Strouhal at Re 158.4 in the cylinder validation case.</p>
+              <span class="stat-meta">384 × 192 lattice · D = 32</span>
             </article>
-
-            <article class="stat-cell reveal" style="--reveal-delay: 60ms">
-              <div>
-                <div class="stat-value">−73…80%</div>
-                <p class="stat-desc">
-                  Mask jitter versus raw segmentation on a frozen subject. Moving-scene area step
-                  is 55.5% lower under temporal smoothing.
-                </p>
-              </div>
-              <div class="stat-meta">15–20 Hz vision pipeline · Hostile feed</div>
+            <article class="stat-cell">
+              <b class="stat-value">−73…80%</b>
+              <p class="stat-desc">Mask jitter versus raw segmentation on a frozen subject.</p>
+              <span class="stat-meta">Vision pipeline · hostile feed</span>
             </article>
-
-            <article class="stat-cell reveal" style="--reveal-delay: 120ms">
-              <div>
-                <div class="stat-value">0</div>
-                <p class="stat-desc">
-                  Border cells uploaded in normal-mode runs, preventing open-contour domain leaks.
-                </p>
-              </div>
-              <div class="stat-meta">Safe-zone crop · Largest component</div>
+            <article class="stat-cell">
+              <b class="stat-value">0</b>
+              <p class="stat-desc">Border cells uploaded in normal-mode runs.</p>
+              <span class="stat-meta">Safe-zone crop · largest component</span>
             </article>
           </div>
-
-          <div class="benchmarks-note reveal">
-            <p class="benchmarks-disclaimer">
-              2D extruded section. Lowercase section indices. Relative A/B comparisons, not 3D
-              aircraft polars.
-            </p>
-            <a
-              class="text-link"
-              href="https://github.com/aervexel-cfd/aervexel/blob/main/docs/BENCHMARKS.md"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Read the benchmarks <span aria-hidden="true">→</span>
-            </a>
-          </div>
+          <p class="benchmarks-disclaimer">
+            Aervexel models a 2D extruded section for wake dynamics and relative A/B comparisons.
+            It does not produce 3D aircraft polars.
+          </p>
+          <a
+            class="text-link"
+            href="https://github.com/aervexel-cfd/aervexel/blob/main/docs/BENCHMARKS.md"
+          >
+            Read validation notes ↗
+          </a>
         </div>
       </section>
 
-      <!-- 9. Who It's For -->
-      <section class="section section-bordered" aria-labelledby="audience-heading">
-        <div class="container">
-          <div class="section-header reveal">
-            <h2 class="section-heading" id="audience-heading">
-              For classrooms, studios, and anyone learning how air behaves.
-            </h2>
-          </div>
-
-          <div class="audience-grid">
-            <article class="audience-item reveal">
-              <h3 class="audience-role">Students &amp; educators</h3>
-              <p class="audience-line">
-                Show vortex shedding, blockage, and stall angle live in class without install
-                friction.
-              </p>
-            </article>
-
-            <article class="audience-item reveal" style="--reveal-delay: 60ms">
-              <h3 class="audience-role">Makers &amp; industrial designers</h3>
-              <p class="audience-line">
-                Check folded card stock, foam ribs, and duct profiles directly on your workbench.
-              </p>
-            </article>
-
-            <article class="audience-item reveal" style="--reveal-delay: 120ms">
-              <h3 class="audience-role">Hackathon teams</h3>
-              <p class="audience-line">
-                Compare fairing and fin revisions in minutes without configuring a desktop solver.
-              </p>
-            </article>
-
-            <article class="audience-item reveal" style="--reveal-delay: 180ms">
-              <h3 class="audience-role">CFD learners</h3>
-              <p class="audience-line">
-                See smoke convect and forces settle instead of staring at static contour exports.
-              </p>
-            </article>
-          </div>
+      <section class="section section-bordered">
+        <div class="container audience-row">
+          <p class="section-tag">MADE FOR THE CURIOUS</p>
+          <h2 class="section-heading">
+            Classrooms. Workbenches.<br />
+            Late-night prototypes.
+          </h2>
+          <p class="intro-copy">
+            A quick visual instrument for learning, experimenting, and deciding what to build next.
+          </p>
         </div>
       </section>
 
-      <!-- 10. FAQ -->
-      <section class="section section-bordered" id="faq" aria-labelledby="faq-heading">
+      <section class="section section-bordered" id="faq">
         <div class="container faq-layout">
-          <div class="faq-left reveal">
-            <h2 class="section-heading" id="faq-heading">Practical limits and answers.</h2>
-            <p class="faq-sub">
-              Browser capabilities, local camera privacy, and the scope of a 2D section tunnel.
-            </p>
+          <div class="faq-left">
+            <p class="section-tag">GOOD TO KNOW</p>
+            <h2 class="section-heading">A few quick answers.</h2>
           </div>
-
-          <div class="faq-list reveal">
+          <div class="faq-list">
             <div class="faq-item">
               <button
-                class="faq-trigger"
                 type="button"
+                class="faq-trigger"
                 aria-expanded="false"
                 aria-controls="faq-panel-1"
                 data-faq-trigger
               >
-                <span>Do I need special hardware?</span>
-                <span class="faq-icon" aria-hidden="true"></span>
+                Is camera footage uploaded?<span class="faq-icon" aria-hidden="true"></span>
               </button>
               <div class="faq-panel" id="faq-panel-1" hidden>
-                <p>
-                  No special wind-tunnel rig is required. Aervexel runs in any desktop or laptop
-                  browser with WebGL2, <code>EXT_color_buffer_float</code>, and RGBA32F
-                  renderability, using a standard webcam or a video clip.
-                </p>
+                <p>No. Segmentation, masking, and simulation run locally in your browser tab.</p>
               </div>
             </div>
-
             <div class="faq-item">
               <button
-                class="faq-trigger"
                 type="button"
+                class="faq-trigger"
                 aria-expanded="false"
                 aria-controls="faq-panel-2"
                 data-faq-trigger
               >
-                <span>Is my camera footage uploaded?</span>
-                <span class="faq-icon" aria-hidden="true"></span>
+                Is this 3D CFD?<span class="faq-icon" aria-hidden="true"></span>
               </button>
               <div class="faq-panel" id="faq-panel-2" hidden>
-                <p>
-                  No. Segmentation, masking, AR compositing, and the D2Q9 solver run locally inside
-                  your browser tab. Camera frames never leave your machine.
-                </p>
+                <p>No. It is a 2D extruded-section instrument for wake dynamics and relative comparisons.</p>
               </div>
             </div>
-
             <div class="faq-item">
               <button
-                class="faq-trigger"
                 type="button"
+                class="faq-trigger"
                 aria-expanded="false"
                 aria-controls="faq-panel-3"
                 data-faq-trigger
               >
-                <span>Is this 3D CFD?</span>
-                <span class="faq-icon" aria-hidden="true"></span>
+                Can I try it without a camera?<span class="faq-icon" aria-hidden="true"></span>
               </button>
               <div class="faq-panel" id="faq-panel-3" hidden>
-                <p>
-                  No. Aervexel is deliberately a 2D extruded-section instrument on a 384 × 192
-                  lattice. It gives lowercase section indices for wake dynamics and relative A/B
-                  comparisons, not 3D aircraft polars.
-                </p>
-              </div>
-            </div>
-
-            <div class="faq-item">
-              <button
-                class="faq-trigger"
-                type="button"
-                aria-expanded="false"
-                aria-controls="faq-panel-4"
-                data-faq-trigger
-              >
-                <span>Can I use my own video clip?</span>
-                <span class="faq-icon" aria-hidden="true"></span>
-              </button>
-              <div class="faq-panel" id="faq-panel-4" hidden>
-                <p>
-                  Yes. Alongside a live webcam or the built-in synthetic demo feed, you can load an
-                  MP4 desk clip straight through the same vision pipeline.
-                </p>
-              </div>
-            </div>
-
-            <div class="faq-item">
-              <button
-                class="faq-trigger"
-                type="button"
-                aria-expanded="false"
-                aria-controls="faq-panel-5"
-                data-faq-trigger
-              >
-                <span>Does it work on a phone?</span>
-                <span class="faq-icon" aria-hidden="true"></span>
-              </button>
-              <div class="faq-panel" id="faq-panel-5" hidden>
-                <p>
-                  Phones with WebGL2 float-texture support can open the solver, though the
-                  instrument is best on a laptop where the tunnel canvas, DeskCam PiP, and trim brush
-                  fit comfortably together.
-                </p>
+                <p>Yes. Open the desk demo or load an MP4 clip through the same vision pipeline.</p>
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- 11. Final CTA -->
-      <section class="section section-bordered" aria-labelledby="closing-heading">
-        <div class="container closing-band reveal">
-          <h2 class="closing-title" id="closing-heading">
-            Put your next prototype in the airflow.
+      <section class="closing-band">
+        <div class="container closing-inner">
+          <p class="section-tag">YOUR NEXT ITERATION STARTS HERE</p>
+          <h2 class="closing-title">
+            Put your idea<br />
+            in the airflow.
           </h2>
-
-          <div class="closing-actions">
-            <a class="btn btn-primary" href="/dashboard/">
-              Open the dashboard <span aria-hidden="true">→</span>
-            </a>
-            <a class="btn btn-ghost" href="/dashboard/?scene=desk&feed=hostile">
-              Try the desk demo
-            </a>
-          </div>
+          <a class="btn btn-primary" href="/dashboard/?scene=desk&feed=hostile">Launch the live demo ↗</a>
         </div>
       </section>
     </main>
 
-    <!-- Footer -->
     <footer class="site-footer">
-      <div class="container">
-        <div class="footer-top">
-          <div class="footer-brand">
-            <a class="brand-link" href="#top" aria-label="Back to top of Aervexel">
-              <img
-                class="brand-logo"
-                src="/logo.png"
-                alt="Aervexel three-line wave mark"
-                width="42"
-                height="42"
-              />
-              <span class="brand-wordmark">Aervexel</span>
-            </a>
-            <p class="footer-desc">
-              Browser-native 2D lattice-Boltzmann wind tunnel for paper and cardboard prototypes.
-            </p>
-          </div>
-
-          <nav class="footer-nav" aria-label="Footer navigation">
-            <a href="#product">Product</a>
-            <a href="#how-it-works">How it works</a>
-            <a href="#benchmarks">Benchmarks</a>
-            <a href="#faq">FAQ</a>
-            <a href="/dashboard/">Dashboard</a>
-          </nav>
-        </div>
-
-        <div class="footer-bottom">
-          <span>Runs locally. Camera frames never leave your machine.</span>
-          <span>© 2026 Aervexel</span>
-        </div>
+      <div class="container footer-top">
+        <a class="brand-link" href="#top">
+          <img class="brand-logo" src="/logo.png" alt="" />
+          <span class="brand-wordmark">aervexel<span class="brand-period">.</span></span>
+        </a>
+        <nav class="footer-nav" aria-label="Footer">
+          <a href="#how-it-works">Workflow</a>
+          <a href="#product">Instrument</a>
+          <a href="#benchmarks">Validation</a>
+          <a href="/docs/index.html">Documentation</a>
+          <a href="/dashboard/">Dashboard</a>
+        </nav>
+      </div>
+      <div class="container footer-bottom">
+        <span>Runs locally. Camera frames stay on your machine.</span>
+        <span>© 2026 Aervexel</span>
       </div>
     </footer>
 

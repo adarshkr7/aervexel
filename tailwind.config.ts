@@ -5,7 +5,7 @@ import type { Config } from 'tailwindcss';
  * Deep viewport #05070B, panel #0A0F18, surfaces #101724 / #162033,
  * crisp #F1F5F9 primary ink, #94A3B8 secondary labels, #64748B muted text,
  * #2563EB / #3B82F6 cobalt accent, #10B981 settled, #F59E0B warn, #EF4444 danger,
- * and IBM Plex Sans / IBM Plex Mono typography.
+ * and IBM Plex Sans / Chivo Mono typography.
  */
 const config: Config = {
   content: [
@@ -58,7 +58,7 @@ const config: Config = {
           'sans-serif',
         ],
         mono: [
-          '"IBM Plex Mono"',
+          '"Chivo Mono"',
           'ui-monospace',
           'SFMono-Regular',
           'monospace',

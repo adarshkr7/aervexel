@@ -334,7 +334,10 @@ function fillInteriorAxisIntervals(
       continue;
     }
     const nextCoord = Math.max(0, Math.min(axisLen, Math.ceil(hits[i].t - 0.5)));
-    if (winding >= 1) {
+    // Orientation-agnostic: an inward-facing (mirrored) mesh accumulates a
+    // negative winding, so the sign must not decide "inside" or the whole body
+    // would voxelize as hollow. Only a zero winding means "outside".
+    if (winding !== 0) {
       for (let c = prevCoord; c < nextCoord; c += 1) {
         markInside(c);
       }
@@ -487,8 +490,8 @@ export function voxelizeCadToTunnel(
     }
   }
 
-  // Conservative surface stamp prevents perforation of sharp trailing edges (<1 cell thick).
-  const surfaceRadiusSq = 0.52 * 0.52;
+  // Tight conservative surface stamp prevents perforation of thin trailing edges without inflating thick solids.
+  const surfaceRadiusSq = 0.28 * 0.28;
   for (let t = 0; t < triCount; t += 1) {
     const i0 = indices[t * 3 + 0] * 3;
     const i1 = indices[t * 3 + 1] * 3;

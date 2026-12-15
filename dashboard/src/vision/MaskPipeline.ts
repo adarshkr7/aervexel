@@ -35,8 +35,28 @@ const EMA_CONFIDENCE_GAIN = 0.9;
 /** Luma distance (0..255) that counts as full confidence in Silhouette mode. */
 const SILHOUETTE_CONFIDENCE_SPAN = 24;
 
-const EMPTY_STATS: MaskStats = {
-  areaPx: 0,
+/** Intrinsic pixel size of a canvas/video/image source, or null if unknown. */
+function intrinsicSize(
+  source: CanvasImageSource,
+): { readonly width: number; readonly height: number } | null {
+  const element = source as {
+    videoWidth?: number;
+    videoHeight?: number;
+    naturalWidth?: number;
+    naturalHeight?: number;
+    width?: number | SVGAnimatedLength;
+    height?: number | SVGAnimatedLength;
+  };
+  const width =
+    element.videoWidth ?? element.naturalWidth ?? (typeof element.width === 'number' ? element.width : 0);
+  const height =
+    element.videoHeight ??
+    element.naturalHeight ??
+    (typeof element.height === 'number' ? element.height : 0);
+  return width > 0 && height > 0 ? { width, height } : null;
+}
+
+const EMPTY_STATS: MaskStats = {  areaPx: 0,
   centroidX: 0,
   centroidY: 0,
   frontalHeight: 0,
@@ -307,7 +327,28 @@ export class MaskPipeline {
     const source = this.source.element;
 
     try {
-      this.frameCtx.drawImage(source, 0, 0, width, height);
+      // Center-crop to the lattice aspect ratio. Stretching a 16:9 camera into
+      // the 2:1 tunnel would shear every silhouette (and the drag measured on
+      // it), so keep pixel aspect square and discard the overflow.
+      const intrinsic = intrinsicSize(source);
+      if (intrinsic === null) {
+        this.frameCtx.drawImage(source, 0, 0, width, height);
+      } else {
+        const targetAspect = width / height;
+        const sourceAspect = intrinsic.width / intrinsic.height;
+        let sx = 0;
+        let sy = 0;
+        let sw = intrinsic.width;
+        let sh = intrinsic.height;
+        if (sourceAspect > targetAspect) {
+          sw = intrinsic.height * targetAspect;
+          sx = (intrinsic.width - sw) / 2;
+        } else if (sourceAspect < targetAspect) {
+          sh = intrinsic.width / targetAspect;
+          sy = (intrinsic.height - sh) / 2;
+        }
+        this.frameCtx.drawImage(source, sx, sy, sw, sh, 0, 0, width, height);
+      }
     } catch {
       return this.lastResult;
     }

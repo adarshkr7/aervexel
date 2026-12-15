@@ -86,8 +86,7 @@ export const D2Q9_DIRECTIONS: readonly D2Q9Direction[] = [
 
 export const PHYSICS = {
   /** Inlet lattice speed and its 100-step startup ramp. */
-  inletSpeed: 0.08,
-  inletRampSteps: 100,
+  inletSpeed: 0.08,  inletRampSteps: 100,
   speedOfSound2: 1 / 3,
 
   /** BGK + wall-safe Smagorinsky guards. */
@@ -140,6 +139,31 @@ export const PHYSICS = {
   highBlockagePct: 25,
   matchedScaleTolerancePct: 3,
 } as const;
+
+/**
+ * The subset of telemetry gates that differ between the 2D and 3D solvers.
+ * `evaluateTelemetryState` is shared, so each backend passes its own profile
+ * instead of the shared logic hard-coding the 2D constants.
+ */
+export interface TelemetryPhysicsProfile {
+  readonly convectiveSettleTime: number;
+  readonly steadyMinConvectiveTime: number;
+  readonly unsteadyMinConvectiveTime: number;
+  readonly sheddingReThreshold: number;
+  readonly minSheddingPeriods: number;
+  readonly settledWindowSamples: number;
+  readonly settledMinSamples: number;
+}
+
+export const TELEMETRY_PROFILE_2D: TelemetryPhysicsProfile = {
+  convectiveSettleTime: PHYSICS.convectiveSettleTime,
+  steadyMinConvectiveTime: PHYSICS.steadyMinConvectiveTime,
+  unsteadyMinConvectiveTime: PHYSICS.unsteadyMinConvectiveTime,
+  sheddingReThreshold: PHYSICS.sheddingReThreshold,
+  minSheddingPeriods: PHYSICS.minSheddingPeriods,
+  settledWindowSamples: PHYSICS.settledWindowSamples,
+  settledMinSamples: PHYSICS.settledMinSamples,
+};
 
 export interface MaskStats {
   readonly areaPx: number;

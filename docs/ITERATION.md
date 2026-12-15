@@ -189,3 +189,90 @@ Acceptance for any further vision change:
   to prove the engine was live.
 - **`crop=off` is not a product state.** It exists only to expose the failure the
   crop prevents.
+
+---
+
+## Iteration 2 — audit hardening pass (2026-12-14)
+
+**Trigger.** A read-only audit of the whole app (state machine, both engines, the
+vision pipeline, the 3D workbench, the 2D HUD) produced a defect list; this
+iteration works every item and keeps `tsc --noEmit` clean after each batch.
+
+**Correctness fixes (behaviour changes).**
+
+- **App state machine.** `toggleFullscreen` is now a pure state update with the
+  Fullscreen API call decoupled from the updater, so a rejected
+  `requestFullscreen()` can no longer desync the layout. 3D fullscreen was dead
+  code inside `Workspace3D`; it is lifted to `App` (`fullscreen3D`) so `F` works
+  in both modes and no longer writes the 2D `isFullscreen`. `Copy Lab Link`
+  emitted only 2D parameters; it now writes `mode=3d` plus
+  `cad/grid3d/u0/tau/les/aoa/yaw/roll/scale/clearance/ground/refarea/wall3d`, and
+  `read3DUrlInit` round-trips all of them.
+- **Comparison flow.** Baseline A was being cleared on every scene change, which
+  silently broke the "compare two different bodies" flow; it now survives
+  body→body switches and is still cleared on grid/clip/camera changes. Scene
+  changes also `flush()` the field, so a previous wake cannot be credited to the
+  new body.
+- **Keyboard.** Shortcuts no longer fire from `INPUT`/`TEXTAREA`/`SELECT`/
+  contenteditable targets or while Ctrl/Meta/Alt is held (previously `Ctrl+R`
+  both reloaded *and* flushed). 2D-only shortcuts are gated out of 3D mode, and
+  `P`/`R`/`F` are routed to the 3D workspace.
+- **Perturbation ordering.** The startup symmetry break was armed from the mask
+  edit, i.e. using the *previous* body's chord. It is now deferred:
+  `setMask`/`clearMask`/`paintAt` set a pending flag and the arming happens at
+  the end of `syncMask`, once `maskStats` describes the new geometry. Vision
+  frames (which pass `stats`) deliberately do not re-arm.
+- **Telemetry gates.** `evaluateTelemetryState` hard-coded the 2D `PHYSICS`
+  thresholds, so the 3D solver silently inherited the 2D `t*` gates. It now
+  takes a `TelemetryPhysicsProfile`; 3D passes `TELEMETRY_3D` (10 / 22).
+- **Step accounting.** The WebGL2 and WebGPU 2D backends advanced `steps` by
+  `this.substeps` even when the governor had clamped the loop to
+  `activeSubsteps`, inflating every step-indexed export. Both now advance by the
+  number of passes actually encoded. The 3D force slots gained `settleSteps` so
+  telemetry uses the settle clock while CSV/report exports keep the total step
+  index.
+- **3D solid changes.** Every transform/ground/wall sync used to flush the field
+  immediately, so a drag re-initialised the solver dozens of times. The flush is
+  now deferred to the first idle frame after the gesture.
+- **Engines.** `paintAt` now resets the Bouzidi fraction buffer to the centred
+  value where it repaints, so wall distances from an erased body cannot survive
+  as reflection offsets. `forceTrace` trimming switched from a per-sample
+  `shift()` (O(n) on a 100–200k array) to a chunked `splice`. `probeWebGpu3D`
+  created a throwaway adapter before `create()` requested a second one; the caps
+  are now derived from the adapter the solver actually keeps.
+- **Vision.** Desk/Webcam capture composites the camera frame into the lattice,
+  which only the WebGL2 path implements — the WebGPU backend is now blocked for
+  those scenes (URL parse, toggle with an explicit message, and a self-healing
+  effect) instead of silently rendering an empty tunnel. Non-2:1 sources are
+  centre-cropped instead of stretched, so silhouettes and the drag measured from
+  them keep a square pixel aspect.
+- **Import.** `flattenSvgPath` handled `M/L/H/V/C/Q/Z` only; `A/a`, `S/s` and
+  `T/t` are now implemented (arc endpoint→centre conversion sampled at 1/16 turn,
+  reflected control points for the smooth shorthands).
+- **Voxelizer.** Interior testing used a signed winding (`winding >= 1`), so a
+  mirrored mesh — inverted normals, a common STL defect — voxelized as hollow.
+  Only a zero winding now means "outside", which is orientation-independent.
+- **3D view.** The polar tab plotted `c_l`/`c_d` against sample index with fixed
+  y-ranges; it now plots against the swept angle with data-derived ranges. Sweeps
+  derive every step from the transform captured at start (instead of compounding
+  the previous step), skip timed-out steps instead of plotting a transient as a
+  steady coefficient, and reset Baseline A on preset/import/grid changes. The
+  streamline and Q-wake meshes reuse persistent dynamic attributes with a draw
+  range instead of allocating fresh `BufferAttribute`s every frame.
+- **HUD.** The settling-gate marker was pinned at `left: 25%`; it is now derived
+  from the profile's minimum gate and the actual bar span. The airfoil chord label
+  is live (`stats.chordLength`) instead of the literal `c ≈ 56 px`. Slider ranges
+  match what the engines clamp to (wake rake 0.15–0.92, 2D inlet ≤ 0.12, 3D inlet
+  ≤ 0.14, 3D `tau_0` floor from `PHYSICS_3D.tauFloor`).
+- **Export.** The 3D force-trace header reported `nu0` from the raw `tau0`, while
+  the solver clamps to `PHYSICS_3D.tauFloor`; the header now reports the clamped
+  viscosity.
+
+**Not fixed, by design.** `applySweepStep` in the 2D path *does* call
+`engine.flush()` in both branches; the audit flagged it, the code was correct.
+
+**Verification.** `npx tsc --noEmit` after each batch: clean. The 3D workbench
+changes are structural (state and buffer ownership), not physics: no coefficient
+claim in this repo depends on them. Ranges and labels changed, so the next
+screenshot pass should refresh `public/dashboard-*.png`.
+

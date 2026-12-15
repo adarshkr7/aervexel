@@ -27,8 +27,9 @@ private repo, [`aervexel-cfd/aervexel-media`](https://github.com/aervexel-cfd/ae
 checked out at `media/` and deliberately not tracked by this repository.
 
 Requires a browser with WebGL2, `EXT_color_buffer_float`, and RGBA32F
-renderability. There is no WebGPU backend and no silent canvas fallback: an
-unsupported device gets a readable compatibility screen.
+renderability. An optional WebGPU compute backend and a separate 3D (D3Q19)
+workbench exist behind `?backend=webgpu` and `?mode=3d`. There is no silent
+canvas fallback: an unsupported device gets a readable compatibility screen.
 
 ## What is implemented
 
@@ -45,8 +46,10 @@ unsupported device gets a readable compatibility screen.
 - **AR compositing** — camera pixels are uploaded only inside solid cells, with a
   brand-blue rim; the safe-zone rectangle is shown in the DeskCam PiP.
 - **Snap-to-Tunnel A/B** — `Space` freezes the contour, the trim eraser removes
-  holding sticks/fingers, the convective settling gate waits for `t* ≥ 2` plus a
-  full 8-readback rolling window, and `B` pins Baseline A as a dotted gold ghost.
+  holding sticks/fingers, the convective settling gate waits for its profile
+  threshold (`t* ≥ 2` for vision capture, otherwise `t* ≥ 10` steady /
+  `t* ≥ 25` unsteady) plus a full 8-readback rolling window, and `B` pins
+  Baseline A as a dotted gold ghost.
 - **Live comparison** — `%` drag/lift deltas against Baseline A and a
   matched-scale badge when `|Δblockage| ≤ 3` percentage points.
 - **Display-only silhouette smoothing** — a 450 ms EMA steadies the HUD's area
@@ -99,8 +102,9 @@ Append these to `/dashboard/`, for example `/dashboard/?scene=cylinder`.
 
 - The solver is a **2D extruded section**. It is useful for wake dynamics and
   **relative A/B shape comparisons**, not for claiming 3D aircraft `C_L`/`C_D`.
-- Forces use pressure-offset Ladd momentum exchange and a 5 Hz synchronous
-  `readPixels` reduction. PBO + `fenceSync` is a known future upgrade.
+- Forces use pressure-offset Ladd momentum exchange and a 5 Hz reduction that is
+  asynchronous on the WebGL2 path (double-buffered `PIXEL_PACK_BUFFER` +
+  `fenceSync`, with a synchronous fallback when PBOs are unavailable).
 - Settled means are computed from the last 8 force readbacks (nominally ≈1.5 s at
   5 Hz). The HUD prints the actual sample count and wall-clock span; slow
   software-rendered frames therefore show a longer, honest window.

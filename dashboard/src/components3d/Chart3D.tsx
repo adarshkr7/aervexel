@@ -58,8 +58,41 @@ export function Chart3D({
     maxV += pad;
   }
 
+  // Polar: x is the swept angle, y spans both coefficients so the two curves
+  // stay comparable. Ranges are derived from the data instead of hardcoded.
+  const polar = (() => {
+    if (sweepPoints.length === 0) return null;
+    const ordered = [...sweepPoints].sort((a, b) => a.angleDeg - b.angleDeg);
+    let aMin = ordered[0].angleDeg;
+    let aMax = ordered[ordered.length - 1].angleDeg;
+    if (aMax - aMin < 1) {
+      aMin -= 0.5;
+      aMax += 0.5;
+    }
+    let vMin = Infinity;
+    let vMax = -Infinity;
+    for (const pt of ordered) {
+      vMin = Math.min(vMin, pt.cl, pt.cd);
+      vMax = Math.max(vMax, pt.cl, pt.cd);
+    }
+    const pad = Math.max(0.1, (vMax - vMin) * 0.12);
+    vMin -= pad;
+    vMax += pad;
+    const xFor = (angle: number) => ((angle - aMin) / (aMax - aMin)) * w;
+    const yFor = (value: number) =>
+      h - 4 - ((Math.max(vMin, Math.min(vMax, value)) - vMin) / Math.max(vMax - vMin, 1e-4)) * (h - 8);
+    const path = (pick: (pt: SweepPoint3D) => number) =>
+      ordered
+        .map((pt, i) => `${i === 0 ? 'M' : 'L'}${xFor(pt.angleDeg).toFixed(1)},${yFor(pick(pt)).toFixed(1)}`)
+        .join(' ');
+    return { pathCl: path((pt) => pt.cl), pathCd: path((pt) => pt.cd), aMin, aMax, vMin, vMax };
+  })();
+
+  const zeroNorm = (0 - minV) / Math.max(maxV - minV, 1e-4);
+  const zeroY = h - 4 - Math.max(0, Math.min(1, zeroNorm)) * (h - 8);
+
   return (
-    <div className="mt-2 w-full rounded-xl border border-[var(--border-default)] bg-[var(--bg-panel)] px-3 py-2">
+    <div className="mt-2 w-full rounded-lg border border-[var(--border-default)] bg-[var(--bg-panel)] px-3 py-2">
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[10px]">
         <div className="flex min-w-0 items-center gap-2 font-mono">
           <div className="inline-flex shrink-0 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5">
@@ -109,7 +142,8 @@ export function Chart3D({
             </span>
           ) : (
             <span className="telemetry-num text-[var(--text-secondary)]">
-              {sweepAxis ? `${sweepAxis.toUpperCase()} Sweep` : '3D Polar'} ({sweepPoints.length} pts)
+              {sweepAxis ? `${sweepAxis.toUpperCase()} Sweep` : '3D Polar'} ({sweepPoints.length} pts
+              {polar ? ` · ${polar.aMin.toFixed(0)}…${polar.aMax.toFixed(0)}°` : ''})
             </span>
           )}
         </div>
@@ -132,43 +166,55 @@ export function Chart3D({
         </div>
       </div>
 
-      <div className="mt-1.5 h-14 w-full overflow-hidden rounded border border-[var(--border-subtle)] bg-[var(--bg-viewport)]">
+      <div className="relative mt-1.5 h-14 w-full overflow-hidden rounded border border-[var(--border-subtle)] bg-[var(--bg-viewport)]">
         {tab === 'trace' ? (
-          <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className="h-full w-full">
-            <path d={makePath(series.map((s) => s.cd), minV, maxV)} fill="none" stroke="#3B82F6" strokeWidth="1.6" />
-            <path d={makePath(series.map((s) => s.cl), minV, maxV)} fill="none" stroke="#10B981" strokeWidth="1.4" />
-            <path d={makePath(series.map((s) => s.cs), minV, maxV)} fill="none" stroke="#F59E0B" strokeWidth="1.2" opacity="0.88" />
-          </svg>
+          <>
+            <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className="h-full w-full">
+              <line x1={0} y1={h * 0.5} x2={w} y2={h * 0.5} stroke="#111A2B" strokeWidth={1} />
+              <line x1={0} y1={zeroY} x2={w} y2={zeroY} stroke="#1B2538" strokeWidth={1} />
+              <path d={makePath(series.map((s) => s.cd), minV, maxV)} fill="none" stroke="#3B82F6" strokeWidth="1.6" />
+              <path d={makePath(series.map((s) => s.cl), minV, maxV)} fill="none" stroke="#10B981" strokeWidth="1.4" />
+              <path d={makePath(series.map((s) => s.cs), minV, maxV)} fill="none" stroke="#F59E0B" strokeWidth="1.2" opacity="0.88" />
+            </svg>
+            <div className="telemetry-num pointer-events-none absolute inset-y-0.5 right-1.5 flex flex-col justify-between text-right text-[8.5px] leading-none text-[var(--text-muted)]">
+              <span>{maxV.toFixed(1)}</span>
+              <span>{minV.toFixed(1)}</span>
+            </div>
+          </>
         ) : tab === 'fft' ? (
           spectrum.length > 1 ? (
-            <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className="h-full w-full">
-              <path
-                d={makePath(spectrum.map((b) => Math.log10(Math.max(b.power, 1e-9))), -7, 0)}
-                fill="none"
-                stroke="#3B82F6"
-                strokeWidth="1.5"
-              />
-            </svg>
+            <>
+              <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className="h-full w-full">
+                <line x1={0} y1={h * 0.5} x2={w} y2={h * 0.5} stroke="#111A2B" strokeWidth={1} />
+                <path
+                  d={makePath(spectrum.map((b) => Math.log10(Math.max(b.power, 1e-9))), -7, 0)}
+                  fill="none"
+                  stroke="#3B82F6"
+                  strokeWidth="1.5"
+                />
+              </svg>
+              <div className="telemetry-num pointer-events-none absolute inset-y-0.5 right-1.5 flex flex-col justify-between text-right text-[8.5px] leading-none text-[var(--text-muted)]">
+                <span>0 dB</span>
+                <span>−7</span>
+              </div>
+            </>
           ) : (
             <div className="flex h-full items-center justify-center font-mono text-[10px] text-[var(--text-muted)]">
               Accumulating 3D time series for Hann spectral transform…
             </div>
           )
-        ) : sweepPoints.length > 0 ? (
-          <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className="h-full w-full">
-            <path
-              d={makePath(sweepPoints.map((p) => p.cl), -1.0, 1.5)}
-              fill="none"
-              stroke="#10B981"
-              strokeWidth="1.7"
-            />
-            <path
-              d={makePath(sweepPoints.map((p) => p.cd), 0, 1.8)}
-              fill="none"
-              stroke="#3B82F6"
-              strokeWidth="1.4"
-            />
-          </svg>
+        ) : polar ? (
+          <>
+            <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className="h-full w-full">
+              <line x1={0} y1={h * 0.5} x2={w} y2={h * 0.5} stroke="#111A2B" strokeWidth={1} />
+              <path d={polar.pathCl} fill="none" stroke="#10B981" strokeWidth="1.7" />
+              <path d={polar.pathCd} fill="none" stroke="#3B82F6" strokeWidth="1.4" />
+            </svg>
+            <div className="telemetry-num pointer-events-none absolute inset-y-0.5 right-1.5 flex flex-col justify-between text-right text-[8.5px] leading-none text-[var(--text-muted)]">
+              <span>{polar.vMax.toFixed(1)}</span>
+              <span>{polar.vMin.toFixed(1)}</span>
+            </div>
+          </>
         ) : (
           <div className="flex h-full items-center justify-center font-mono text-[10px] text-[var(--text-muted)]">
             Run Pitch (α) or Yaw (β) Sweep from Left Panel to trace 3D polar…

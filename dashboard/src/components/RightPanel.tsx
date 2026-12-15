@@ -123,57 +123,69 @@ export function RightPanel({
       ? 0.212 * (1 - 21.2 / reynolds)
       : null;
   const qDyn = 0.5 * inletSpeed * inletSpeed;
+  // The bar spans t* 0 → the Reynolds-dependent gate (`timelineMax`). The
+  // marker flags the *minimum* gate, so it must be derived from that span
+  // instead of pinning a fraction that only happened to be right for one grid.
+  const minGatePct =
+    timelineMax > 0
+      ? Math.max(0, Math.min(100, (PHYSICS.convectiveSettleTime / timelineMax) * 100))
+      : 100;
 
   return (
     <aside
+      aria-label="Section Telemetry"
       className={`${
-        open ? 'fixed inset-y-0 right-0 top-14 z-30 flex' : 'hidden'
-      } w-[284px] shrink-0 flex-col divide-y divide-[var(--border-subtle)] overflow-y-auto border-l border-[var(--border-subtle)] bg-[var(--bg-panel)] panel-scroll lg:static lg:flex`}
+        open ? 'fixed inset-y-0 right-0 top-14 z-40 flex shadow-2xl' : 'hidden'
+      } w-[284px] shrink-0 flex-col border-l border-[var(--border-subtle)] bg-[var(--bg-panel)] lg:static lg:z-auto lg:flex lg:shadow-none`}
     >
-      {/* Block 1: Header & Convective t* hairline */}
-      <div className="px-3.5 py-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <span className={`h-1.5 w-1.5 rounded-full ${status.dotClass}`} />
-            <h2 className="font-display text-[12px] font-semibold text-[var(--text-primary)]">
-              Section Telemetry
-            </h2>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className="font-mono text-[10px] text-[var(--text-secondary)]">
-              {activeSceneLabel} · {isDemoFeed ? 'DEMO' : visionScene ? sourceBadge : 'SOLID'}
-            </span>
-            <button
-              type="button"
-              onClick={onClose}
-              className="icon-ghost lg:hidden"
-              aria-label="Close results"
-            >
-              <Icon name="x" className="h-3.5 w-3.5" />
-            </button>
-          </div>
+      {/* Block 1: Pinned Header & Convective t* hairline */}
+      <div className="panel-head">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${status.dotClass}`} />
+          <h2 className="font-display truncate text-[12px] font-semibold text-[var(--text-primary)]">
+            Section Telemetry
+          </h2>
         </div>
+        <div className="flex min-w-0 items-center gap-1.5">
+          <span
+            className="truncate max-w-[116px] font-mono text-[10px] text-[var(--text-secondary)]"
+            title={`${activeSceneLabel} · ${isDemoFeed ? 'DEMO' : visionScene ? sourceBadge : 'SOLID'}`}
+          >
+            {activeSceneLabel} · {isDemoFeed ? 'DEMO' : visionScene ? sourceBadge : 'SOLID'}
+          </span>
+          <button
+            type="button"
+            onClick={onClose}
+            className="icon-ghost shrink-0 lg:hidden"
+            aria-label="Close results"
+          >
+            <Icon name="x" className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
 
-        <div className="mt-1.5 flex items-center justify-between font-mono text-[10px] text-[var(--text-secondary)]">
-          <span className={status.toneClass}>{status.label}</span>
+      <div className="border-b border-[var(--border-subtle)] px-3.5 py-2.5">
+        <div className="flex items-center justify-between font-mono text-[10px] text-[var(--text-secondary)]">
+          <span className={`font-medium ${status.toneClass}`}>{status.label}</span>
           <span className="telemetry-num">
             t* {timelineT.toFixed(2)} / {timelineMax} · {stepsLabel}
           </span>
         </div>
 
-        <div className="relative mt-1.5 h-1 overflow-hidden rounded-full bg-[var(--bg-surface)]">
+        <div className="relative mt-1.5 h-1.5 overflow-hidden rounded-full bg-[var(--bg-surface)]">
           <div
-            className="h-full bg-gradient-to-r from-[var(--accent-cobalt)] via-[var(--accent-cobalt-hi)] to-[var(--status-settled)] transition-[width] duration-150"
+            className="h-full rounded-full bg-gradient-to-r from-[var(--accent-cobalt)] via-[var(--accent-cobalt-hi)] to-[var(--status-settled)] transition-[width] duration-150"
             style={{ width: `${timelinePct}%` }}
           />
           <span
-            className="absolute inset-y-0 w-px bg-[#F1F5F9]/45"
-            style={{ left: '25%' }}
-            title="Settling gate t* 2"
+            className="absolute inset-y-0 w-px bg-[#F1F5F9]/55"
+            style={{ left: `${minGatePct}%` }}
+            title={`Minimum settle gate t* ${PHYSICS.convectiveSettleTime} · bar fills to t* ${timelineMax}`}
           />
         </div>
       </div>
 
+      <div className="panel-scroll flex-1 divide-y divide-[var(--border-subtle)] overflow-y-auto">
       {/* Block 2: Hero 2D Section Forces & 2x3 Nondimensional Matrix */}
       <div>
         <div className="grid grid-cols-2 divide-x divide-[var(--border-subtle)]">
@@ -479,9 +491,10 @@ export function RightPanel({
           Export Report (JSON + PNG)
         </button>
       </div>
+      </div>
 
-      {/* Block 5: Scientific Honesty Footer */}
-      <div className="mt-auto flex items-center justify-between gap-2 px-3.5 py-2 text-[10px] text-[var(--text-muted)]">
+      {/* Block 5: Pinned Scientific Honesty Footer */}
+      <div className="flex shrink-0 items-center justify-between gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2 text-[10px] text-[var(--text-muted)]">
         <span>
           2D section LBM · not 3D C<sub>L</sub>/C<sub>D</sub>
         </span>

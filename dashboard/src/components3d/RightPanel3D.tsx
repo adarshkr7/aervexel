@@ -1,6 +1,6 @@
 import { Icon } from '../components/Icons';
 import type { StatusInfo } from '../components/TopBar';
-import type { Baseline3D, Engine3DSnapshot } from '../types/simulation3d';
+import { TELEMETRY_3D, type Baseline3D, type Engine3DSnapshot } from '../types/simulation3d';
 
 function fmtSigned(v: number, digits = 2): string {
   if (!Number.isFinite(v)) return '—';
@@ -40,6 +40,8 @@ export function RightPanel3D({
   const reqT = snapshot?.requiredConvectiveTime ?? 10;
   const curT = Math.min(reqT, snapshot?.convectiveTime ?? 0);
   const pct = reqT > 0 ? (curT / reqT) * 100 : 0;
+  const minGatePct =
+    reqT > 0 ? Math.max(0, Math.min(100, (TELEMETRY_3D.convectiveSettleTime / reqT) * 100)) : 100;
 
   return (
     <aside
@@ -50,7 +52,7 @@ export function RightPanel3D({
     >
       <div className="panel-head">
         <span className="panel-title">
-          <span className={`h-2 w-2 rounded-full ${status.dotClass}`} />
+          <span className={`h-1.5 w-1.5 rounded-full ${status.dotClass}`} />
           3D Aerodynamics
         </span>
         <button type="button" onClick={onClose} className="icon-ghost lg:hidden" aria-label="Close">
@@ -66,12 +68,17 @@ export function RightPanel3D({
             t* {curT.toFixed(1)}/{reqT.toFixed(0)} · {snapshot ? snapshot.settleSteps.toLocaleString('en-US') : '—'}
           </span>
         </div>
-        <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-surface)]">
+        <div className="relative mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-surface)]">
           <div
             className={`h-full rounded-full transition-all duration-150 ${
               settled ? 'bg-[var(--status-settled)]' : 'bg-[var(--accent-cobalt-hi)]'
             }`}
             style={{ width: `${pct}%` }}
+          />
+          <span
+            className="absolute inset-y-0 w-px bg-[#F1F5F9]/55"
+            style={{ left: `${minGatePct}%` }}
+            title={`Minimum settle gate t* ${TELEMETRY_3D.convectiveSettleTime} · settles at t* ${reqT.toFixed(0)}`}
           />
         </div>
       </div>
@@ -199,7 +206,7 @@ export function RightPanel3D({
           <div className="flex justify-between">
             <span className="text-[var(--text-secondary)]">Solid Voxels</span>
             <span className="telemetry-num text-[var(--text-primary)]">
-              {snapshot ? snapshot.metrics.solidVoxelCount.toLocaleString() : '—'}
+              {snapshot ? snapshot.metrics.solidVoxelCount.toLocaleString('en-US') : '—'}
             </span>
           </div>
           <div className="flex justify-between">
@@ -234,36 +241,51 @@ export function RightPanel3D({
             {baseline ? `Update Baseline A (${baseline.label})` : 'Pin Baseline A'}
           </button>
 
-          {baseline && snapshot && settled ? (
+          {baseline ? (
             <div className="telemetry-num space-y-1 rounded-lg border border-[#3B82F6]/30 bg-[var(--accent-cobalt-tint)] p-2 text-[10px]">
-              <div className="flex justify-between">
-                <span className="text-[var(--text-secondary)]">
-                  ΔC<sub>D</sub> vs A
-                </span>
-                <span
-                  className={
-                    snapshot.settledCd <= baseline.cd
-                      ? 'text-[var(--status-settled)]'
-                      : 'text-[var(--status-danger)]'
-                  }
-                >
-                  {fmtSigned(snapshot.settledCd - baseline.cd)} ({(((snapshot.settledCd - baseline.cd) / Math.max(Math.abs(baseline.cd), 0.01)) * 100).toFixed(1)}%)
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-[var(--text-secondary)]">
-                  ΔC<sub>L</sub> vs A
-                </span>
-                <span className="text-[var(--text-primary)]">{fmtSigned(snapshot.settledCl - baseline.cl)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-[var(--text-secondary)]">Δ(L/D)</span>
-                <span className="text-[var(--accent-cobalt-hi)]">
-                  {Math.abs(snapshot.settledCd) > 0.01
-                    ? fmtSigned(snapshot.settledCl / snapshot.settledCd - baseline.ld)
-                    : '—'}
-                </span>
-              </div>
+              <p className="truncate text-[var(--text-secondary)]" title={baseline.label}>
+                A: C<sub>D</sub> {baseline.cd.toFixed(2)} · C<sub>L</sub> {fmtSigned(baseline.cl)} ·{' '}
+                {baseline.blockagePct.toFixed(1)}%
+              </p>
+              {snapshot && settled ? (
+                <>
+                  <div className="flex justify-between">
+                    <span className="text-[var(--text-secondary)]">
+                      ΔC<sub>D</sub> vs A
+                    </span>
+                    <span
+                      className={
+                        snapshot.settledCd <= baseline.cd
+                          ? 'text-[var(--status-settled)]'
+                          : 'text-[var(--status-danger)]'
+                      }
+                    >
+                      {fmtSigned(snapshot.settledCd - baseline.cd)} (
+                      {(((snapshot.settledCd - baseline.cd) / Math.max(Math.abs(baseline.cd), 0.01)) * 100).toFixed(1)}%)
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-[var(--text-secondary)]">
+                      ΔC<sub>L</sub> vs A
+                    </span>
+                    <span className="text-[var(--text-primary)]">
+                      {fmtSigned(snapshot.settledCl - baseline.cl)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-[var(--text-secondary)]">Δ(L/D)</span>
+                    <span className="text-[var(--accent-cobalt-hi)]">
+                      {Math.abs(snapshot.settledCd) > 0.01
+                        ? fmtSigned(snapshot.settledCl / snapshot.settledCd - baseline.ld)
+                        : '—'}
+                    </span>
+                  </div>
+                </>
+              ) : (
+                <p className="font-sans text-[10px] text-[var(--text-secondary)]">
+                  Settling prototype B…
+                </p>
+              )}
             </div>
           ) : (
             <p className="text-[10px] leading-4 text-[var(--text-muted)]">
