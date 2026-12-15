@@ -136,18 +136,18 @@ void main() {
   vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / min(uRes.x, uRes.y);
   float t = uTime;
 
-  // Subtle camera parallax from pointer
-  vec3 ro = vec3(uMouse.x * 0.18, 2.18 + uMouse.y * 0.08, 3.65);
-  vec3 target = vec3(0.0, 0.14, 0.0);
+  // Gentle vertical levitation bob, centered on screen
+  float bob = sin(t * 1.05) * 0.028;
+  vec3 sphereCenter = vec3(0.0, 0.58 + bob, 0.0);
+  float sphereRadius = 0.54;
+
+  // Subtle camera parallax from pointer aimed directly at the drop center
+  vec3 ro = vec3(uMouse.x * 0.18, 2.58 + uMouse.y * 0.08, 3.85);
+  vec3 target = vec3(0.0, 0.58, 0.0);
   vec3 fwd = normalize(target - ro);
   vec3 right = normalize(cross(fwd, vec3(0.0, 1.0, 0.0)));
   vec3 up = cross(right, fwd);
   vec3 rd = normalize(fwd * 1.48 + right * uv.x + up * uv.y);
-
-  // Gentle vertical levitation bob
-  float bob = sin(t * 1.05) * 0.032;
-  vec3 sphereCenter = vec3(0.0, 0.64 + bob, 0.0);
-  float sphereRadius = 0.56;
 
   // Intersect ray with water plane (y = 0) + 2 parallax refinement steps
   float tPlane = -ro.y / min(rd.y, -0.001);
@@ -237,10 +237,10 @@ function drawFallback2D(canvas: HTMLCanvasElement): () => void {
       ctx.stroke();
     }
 
-    // Sphere
+    // Sphere (vertically centered)
     const r = Math.min(w, h) * 0.125;
     const cx = w * 0.5;
-    const cy = h * 0.4;
+    const cy = h * 0.5;
     const sg = ctx.createRadialGradient(cx - r * 0.15, cy - r * 0.35, r * 0.05, cx, cy, r);
     sg.addColorStop(0, '#ffffff');
     sg.addColorStop(0.35, '#0b1422');
