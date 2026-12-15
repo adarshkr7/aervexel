@@ -264,13 +264,14 @@ a {
   position: relative;
   display: flex;
   align-items: center;
-  min-height: clamp(640px, 86vh, 840px);
+  min-height: 100vh;
+  min-height: 100svh;
   background:
     radial-gradient(60% 55% at 74% 46%, rgba(46, 129, 194, 0.16) 0%, rgba(3, 11, 21, 0) 70%),
     var(--bg-hero);
   color: var(--text-primary);
   overflow: hidden;
-  padding: 140px 0 112px;
+  padding: 120px 0 96px;
 }
 
 .hero::before {
@@ -1013,8 +1014,8 @@ a {
   }
 
   .hero {
-    min-height: 0;
-    padding: 120px 0 90px;
+    min-height: 100svh;
+    padding: 112px 0 88px;
   }
 
   .hero-title {
