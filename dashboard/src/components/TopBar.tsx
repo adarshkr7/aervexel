@@ -84,7 +84,7 @@ export function TopBar({
       {/* Left: Architectural Brand Lockup aligned to Left Rail */}
       <div
         className={`flex items-center gap-2 lg:h-full lg:shrink-0 lg:border-r lg:border-[var(--border-default)] lg:px-3.5 ${
-          tunnelMode === '3d' ? 'lg:w-[272px]' : 'lg:w-[264px]'
+          tunnelMode === '3d' ? 'lg:w-[288px]' : 'lg:w-[280px]'
         }`}
       >
         <a

@@ -136,7 +136,7 @@ export function RightPanel({
       aria-label="Section Telemetry"
       className={`${
         open ? 'fixed inset-y-2.5 right-2.5 top-[4.5rem] z-40 flex rounded-2xl shadow-2xl' : 'hidden'
-      } liquid-glass w-[284px] shrink-0 flex-col overflow-hidden lg:static lg:z-auto lg:my-2.5 lg:mr-2.5 lg:flex lg:rounded-2xl`}
+      } liquid-glass w-[300px] shrink-0 flex-col overflow-hidden lg:static lg:z-auto lg:my-2.5 lg:mr-2.5 lg:flex lg:rounded-2xl`}
     >
       {/* Block 1: Pinned Header & Convective t* hairline */}
       <div className="panel-head">

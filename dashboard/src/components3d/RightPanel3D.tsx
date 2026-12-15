@@ -48,7 +48,7 @@ export function RightPanel3D({
       aria-label="3D Aerodynamic Telemetry"
       className={`${
         open ? 'flex fixed inset-y-2.5 right-2.5 top-[4.5rem] z-40 w-[292px] rounded-2xl shadow-2xl' : 'hidden'
-      } liquid-glass shrink-0 flex-col overflow-hidden lg:static lg:inset-auto lg:z-auto lg:my-2.5 lg:mr-2.5 lg:flex lg:w-[292px] lg:rounded-2xl`}
+      } liquid-glass shrink-0 flex-col overflow-hidden lg:static lg:inset-auto lg:z-auto lg:my-2.5 lg:mr-2.5 lg:flex lg:w-[304px] lg:rounded-2xl`}
     >
       <div className="panel-head">
         <span className="panel-title">
