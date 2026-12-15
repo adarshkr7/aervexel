@@ -138,21 +138,21 @@ export function TopBar({
               : 'font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
           }`}
         >
-          <span className="xl:hidden">2D</span>
-          <span className="hidden xl:inline">2D Section</span>
+          <span className="2xl:hidden">2D</span>
+          <span className="hidden 2xl:inline">2D Section</span>
         </button>
         <button
           type="button"
           onClick={() => onTunnelModeChange('3d')}
           aria-pressed={tunnelMode === '3d'}
-          className={`flex h-7 items-center whitespace-nowrap rounded-full px-3 text-[12px] transition-all duration-150 ${
+          className={`flex h-7 items-center whitespace-nowrap rounded-full px-2.5 text-[12px] transition-all duration-150 2xl:px-3 ${
             tunnelMode === '3d'
               ? 'bg-white font-semibold text-[var(--text-primary)] shadow-[0_2px_8px_rgba(10,32,72,0.12)]'
               : 'font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
           }`}
         >
-          <span className="xl:hidden">3D CAD</span>
-          <span className="hidden xl:inline">3D CAD Tunnel</span>
+          <span className="2xl:hidden">3D CAD</span>
+          <span className="hidden 2xl:inline">3D CAD Tunnel</span>
         </button>
       </div>
 
@@ -160,7 +160,7 @@ export function TopBar({
       {tunnelMode === '2d' ? (
         <nav
           aria-label="Tunnel view and resolution"
-          className="hidden h-9 min-w-0 items-center gap-0.5 rounded-full border border-white/75 bg-white/45 p-1 shadow-[inset_0_1px_2px_rgba(10,32,72,0.06)] backdrop-blur-md md:flex"
+          className="hidden h-9 shrink-0 items-center gap-0.5 rounded-full border border-white/75 bg-white/45 p-1 shadow-[inset_0_1px_2px_rgba(10,32,72,0.06)] backdrop-blur-md md:flex"
         >
           <button
             type="button"
@@ -194,16 +194,16 @@ export function TopBar({
             type="button"
             onClick={() => onViewChange('pressure-cp')}
             title="Pressure coefficient c_p view (3)"
-            className={`flex h-7 items-center whitespace-nowrap rounded-full px-3 text-[12px] transition-all duration-150 ${
+            className={`flex h-7 items-center whitespace-nowrap rounded-full px-2.5 text-[12px] transition-all duration-150 2xl:px-3 ${
               viewMode === 'pressure-cp'
                 ? 'bg-white font-semibold text-[var(--text-primary)] shadow-[0_2px_8px_rgba(10,32,72,0.12)]'
                 : 'font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >
-            <span className="xl:hidden">
+            <span className="2xl:hidden">
               c<sub>p</sub>
             </span>
-            <span className="hidden xl:inline">
+            <span className="hidden 2xl:inline">
               Pressure c<sub>p</sub>
             </span>
           </button>
@@ -274,22 +274,22 @@ export function TopBar({
       )}
 
       {/* Right: Status + Quick Controls + Docs + Mobile Results drawer */}
-      <div className="flex shrink-0 items-center gap-2 lg:pr-4">
-        <div className="hidden h-9 items-center gap-2.5 whitespace-nowrap rounded-full border border-white/75 bg-white/55 px-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] backdrop-blur-md sm:flex">
+      <div className="flex shrink-0 items-center gap-1.5 lg:pr-3">
+        <div className="hidden h-9 items-center gap-2 whitespace-nowrap rounded-full border border-white/75 bg-white/55 px-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] backdrop-blur-md sm:flex">
           <span
-            className={`telemetry-num flex min-w-[134px] items-center gap-1.5 text-[12px] font-medium ${status.toneClass}`}
+            className={`telemetry-num flex min-w-[116px] items-center gap-1.5 text-[12px] font-medium ${status.toneClass}`}
           >
             <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${status.dotClass}`} />
             <span>{status.label}</span>
           </span>
           <span className="h-3.5 w-px shrink-0 bg-[var(--border-default)]" />
-          <span className="telemetry-num inline-block w-[58px] text-right text-[12px] font-medium text-[var(--text-primary)]">
+          <span className="telemetry-num inline-block w-[54px] text-right text-[12px] font-medium text-[var(--text-primary)]">
             {fps !== null ? Math.round(fps) : '—'} FPS
           </span>
           {mcellsPerSec !== null ? (
             <>
               <span className="hidden h-3.5 w-px shrink-0 bg-[var(--border-default)] 2xl:block" />
-              <span className="telemetry-num hidden w-[78px] text-right text-[12px] font-semibold text-[var(--accent-cobalt)] 2xl:inline-block">
+              <span className="telemetry-num hidden w-[74px] text-right text-[12px] font-semibold text-[var(--accent-cobalt)] 2xl:inline-block">
                 {mcellsPerSec.toFixed(1)} Mc/s
               </span>
             </>
@@ -348,7 +348,7 @@ export function TopBar({
             }`}
           >
             <Icon name={copiedLink ? 'check' : 'link'} className="h-3.5 w-3.5 shrink-0" />
-            <span className="hidden min-w-[64px] text-center xl:inline">{copiedLink ? 'Copied' : 'Copy Link'}</span>
+            <span className="hidden min-w-[64px] text-center 2xl:inline">{copiedLink ? 'Copied' : 'Copy Link'}</span>
           </button>
 
           <button
