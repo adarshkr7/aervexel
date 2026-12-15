@@ -198,10 +198,20 @@ void main() {
     f[8] = f[6] + vyDiff + (1.0 / 6.0) * rhoIn * uInletSpeed - 0.5 * rhoIn * uyIn;
   }
 
-  // 4b. Zero-gradient outlet: copy all nine populations from x = Nx - 2.
+  // 4b. Zou-He non-reflecting pressure outlet at x = Nx - 1 (rhoOut = 1.0).
+  // Anchoring outlet pressure prevents excess mass from building back-pressure
+  // and stalling the flow when inlet speed is raised mid-run.
   if (p.x == size.x - 1) {
-    ivec2 q = ivec2(size.x - 2, p.y);
-    for (int i = 0; i < 9; i++) f[i] = popAt(q, i);
+    float rhoOut = RHO0;
+    float uxOut = clamp(
+      -1.0 + (f[0] + f[2] + f[4] + 2.0 * (f[1] + f[5] + f[8])) / rhoOut,
+      -0.05,
+      SPEED_LIMIT
+    );
+    float vyDiff = 0.5 * (f[2] - f[4]);
+    f[3] = f[1] - (2.0 / 3.0) * rhoOut * uxOut;
+    f[6] = f[8] - vyDiff - (1.0 / 6.0) * rhoOut * uxOut;
+    f[7] = f[5] + vyDiff - (1.0 / 6.0) * rhoOut * uxOut;
   }
 
   // 5. Macroscopic moments and safety clamps.

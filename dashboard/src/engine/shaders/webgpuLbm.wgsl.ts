@@ -167,12 +167,18 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     f[8] = f[6] + vyDiff + (1.0 / 6.0) * rhoIn * u.inletSpeed - 0.5 * rhoIn * uyIn;
   }
 
-  // Zero-gradient outlet
+  // Zou-He pressure outlet at x = Nx - 1 (rhoOut = 1.0)
   if (px == i32(u.width) - 1) {
-    let qIdx = idx(i32(u.width) - 2, py);
-    for (var i = 0u; i < 9u; i++) {
-      f[i] = popAt(qIdx, i);
-    }
+    let rhoOut = RHO0;
+    let uxOut = clamp(
+      -1.0 + (f[0] + f[2] + f[4] + 2.0 * (f[1] + f[5] + f[8])) / rhoOut,
+      -0.05,
+      0.35
+    );
+    let vyDiff = 0.5 * (f[2] - f[4]);
+    f[3] = f[1] - (2.0 / 3.0) * rhoOut * uxOut;
+    f[6] = f[8] - vyDiff - (1.0 / 6.0) * rhoOut * uxOut;
+    f[7] = f[5] + vyDiff - (1.0 / 6.0) * rhoOut * uxOut;
   }
 
   var rho = f[0] + f[1] + f[2] + f[3] + f[4] + f[5] + f[6] + f[7] + f[8];
