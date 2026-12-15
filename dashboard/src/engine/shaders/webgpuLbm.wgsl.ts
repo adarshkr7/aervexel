@@ -186,7 +186,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   rho = clamp(rho, 0.7, 1.3);
   var vel = vec2<f32>(ux, uy);
   let speed = length(vel);
-  if (speed > 0.18) { vel *= 0.18 / max(speed, 1e-8); }
+  if (speed > 0.35) { vel *= 0.35 / max(speed, 1e-8); }
   ux = vel.x;
   uy = vel.y;
 

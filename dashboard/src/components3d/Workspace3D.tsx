@@ -694,8 +694,8 @@ export function Workspace3D({
   return (
     <div className="relative flex min-h-0 flex-1 overflow-hidden">
       {bootError ? (
-        <div className="absolute inset-0 z-50 flex items-center justify-center bg-[#05070B]/95 p-6">
-          <section className="w-full max-w-lg rounded-2xl border border-[#EF4444]/35 bg-[var(--bg-surface)] p-6 shadow-2xl backdrop-blur-xl">
+        <div className="absolute inset-0 z-50 flex items-center justify-center bg-slate-900/35 p-6 backdrop-blur-md">
+          <section className="liquid-glass w-full max-w-lg rounded-2xl border border-[#DC2626]/40 p-6 shadow-2xl">
             <h2 className="font-display text-sm font-semibold text-[var(--status-danger)]">
               WebGPU 3D Compute Required
             </h2>
@@ -730,7 +730,7 @@ export function Workspace3D({
       ) : null}
 
       {importError || importingLabel ? (
-        <div className="pointer-events-auto absolute left-1/2 top-4 z-50 -translate-x-1/2 rounded-lg border border-[var(--border-default)] bg-[#0A0F18]/95 px-4 py-2 text-xs shadow-xl backdrop-blur-md">
+        <div className="liquid-glass pointer-events-auto absolute left-1/2 top-4 z-50 -translate-x-1/2 rounded-xl px-4 py-2 text-xs shadow-xl">
           {importingLabel ? (
             <span className="font-mono text-[var(--accent-cobalt-hi)]">{importingLabel}</span>
           ) : (

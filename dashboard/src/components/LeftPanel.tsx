@@ -392,7 +392,7 @@ export function LeftPanel<TScene extends string>({
               </span>
             </div>
             <div className="relative aspect-[16/10] w-full overflow-hidden rounded-lg border border-[var(--border-default)] bg-[var(--bg-viewport)]">
-              <span className="pointer-events-none absolute right-1.5 top-1.5 z-10 inline-flex items-center gap-1 rounded border border-[var(--border-subtle)] bg-[#0A0F18]/90 px-1.5 py-0.5 font-mono text-[9px] font-medium uppercase tracking-wider text-[var(--text-primary)]">
+              <span className="pointer-events-none absolute right-1.5 top-1.5 z-10 inline-flex items-center gap-1 rounded-md border border-white/75 bg-white/85 px-1.5 py-0.5 font-mono text-[9.5px] font-semibold uppercase tracking-wider text-[var(--text-primary)] shadow-sm backdrop-blur-md">
                 <span
                   className={`h-1.5 w-1.5 rounded-full ${
                     snapFrozen

@@ -43,7 +43,7 @@ export function PhysicsScopePopover({
       ref={panelRef}
       role="dialog"
       aria-label="Physics scope and keyboard shortcuts"
-      className="pointer-events-auto absolute right-4 top-16 z-40 w-[min(calc(100vw-2rem),22.5rem)] rounded-2xl border border-[var(--border-default)] bg-[#0A0F18]/95 p-4 text-[11px] leading-5 text-[var(--text-secondary)] shadow-[0_24px_64px_rgba(0,0,0,0.85)] backdrop-blur-xl"
+      className="liquid-glass pointer-events-auto absolute right-4 top-[4.5rem] z-40 w-[min(calc(100vw-2rem),22.5rem)] rounded-2xl p-4 text-[12px] leading-5 text-[var(--text-secondary)]"
     >
       <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-2.5">
         <div className="flex items-center gap-2 font-display text-[12px] font-semibold text-[var(--text-primary)]">

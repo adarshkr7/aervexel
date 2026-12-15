@@ -280,7 +280,7 @@ export function Tunnel3DViewport({
     if (canvasRefOut) canvasRefOut.current = renderer.domElement;
 
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0x05070b, 0.0022);
+    scene.fog = new THREE.FogExp2(0x0b1f4d, 0.0022);
 
     const camera = new THREE.PerspectiveCamera(44, 16 / 9, 0.5, 1200);
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -800,7 +800,7 @@ export function Tunnel3DViewport({
       </div>
 
       {/* Bottom-left Colormap Legend */}
-      <div className="pointer-events-none absolute bottom-3 left-3 flex items-center gap-3 rounded-md border border-[var(--border-default)] bg-[#0A0F18]/85 px-2.5 py-1.5 font-mono text-[10px] text-[var(--text-secondary)] backdrop-blur-md">
+      <div className="pointer-events-none absolute bottom-3 left-3 flex items-center gap-3 rounded-xl border border-white/75 bg-white/80 px-3 py-1.5 font-mono text-[10.5px] text-[var(--text-primary)] shadow-sm backdrop-blur-xl">
         {visOverlays.surfaceCp ? (
           <div className="telemetry-num flex items-center gap-1.5">
             <span>

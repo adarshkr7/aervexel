@@ -226,8 +226,8 @@ fn applyDomainIO(
     let bQ = 1.0 + c0 * (1.0 - u.inletSpeed);
     let cQ = (1.0 - c0 * u.inletSpeed) - sSum;
     let disc = max(bQ * bQ - 4.0 * c0 * cQ, 0.0);
-    let uxOut = clamp((-bQ + sqrt(disc)) / (2.0 * c0), -0.05, 0.22);
-    let rhoOut = clamp(1.0 + c0 * (uxOut - u.inletSpeed), 0.78, 1.28);
+    let uxOut = clamp((-bQ + sqrt(disc)) / (2.0 * c0), -0.05, 0.32);
+    let rhoOut = clamp(1.0 + c0 * (uxOut - u.inletSpeed), 0.78, 1.32);
     let uyOut = ((*f)[3] - (*f)[4] + (*f)[7] - (*f)[9] + (*f)[15] - (*f)[16] + (*f)[17] - (*f)[18]) * 0.5;
     let uzOut = ((*f)[5] - (*f)[6] + (*f)[11] - (*f)[13] + (*f)[15] - (*f)[16] - (*f)[17] + (*f)[18]) * 0.5;
     let cxNeg = array<u32, 5>(2u, 8u, 10u, 12u, 14u);

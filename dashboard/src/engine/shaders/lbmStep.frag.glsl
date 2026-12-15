@@ -49,7 +49,7 @@ const float TAU_SPONGE = 1.6;
 const float RHO0 = 1.0;
 const float RHO_MIN = 0.7;
 const float RHO_MAX = 1.3;
-const float SPEED_LIMIT = 0.18;
+const float SPEED_LIMIT = 0.35;
 const int SPONGE_CELLS = 16;
 
 bool inBounds(ivec2 q, ivec2 size) {

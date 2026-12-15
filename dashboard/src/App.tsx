@@ -2518,8 +2518,8 @@ export default function App() {
       ) : null}
 
       {tunnelMode === '2d' && boot.status === 'blocked' ? (
-        <div className="absolute inset-0 z-50 flex items-center justify-center bg-[#05070B]/95 p-6">
-          <section className="w-full max-w-lg rounded-2xl border border-[#EF4444]/35 bg-[var(--bg-surface)] p-6 shadow-2xl backdrop-blur-xl">
+        <div className="absolute inset-0 z-50 flex items-center justify-center bg-slate-900/35 p-6 backdrop-blur-md">
+          <section className="liquid-glass w-full max-w-lg rounded-2xl border border-[#DC2626]/40 p-6 shadow-2xl">
             <h1 className="text-sm font-semibold text-[var(--status-danger)]">
               Boot blocked — Aervexel will not render a silent black canvas.
             </h1>
