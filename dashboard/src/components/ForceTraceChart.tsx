@@ -164,7 +164,7 @@ export function ForceTraceChart({
   const fftN = series.length >= 256 ? 256 : series.length >= 128 ? 128 : series.length >= 64 ? 64 : 32;
 
   return (
-    <div className="hidden w-full shrink-0 rounded-lg border border-[var(--border-default)] bg-[var(--bg-panel)] px-3 py-2 md:block">
+    <div className="liquid-glass hidden w-full shrink-0 rounded-2xl px-3 py-2 md:block">
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[10px]">
         <div className="flex min-w-0 items-center gap-2 font-mono">
           <div className="inline-flex shrink-0 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5">
@@ -315,7 +315,7 @@ export function ForceTraceChart({
         </div>
       </div>
 
-      <div className="relative mt-1.5 h-14 w-full overflow-hidden rounded border border-[var(--border-subtle)] bg-[var(--bg-viewport)]">
+      <div className="relative mt-1.5 h-14 w-full overflow-hidden rounded-lg border border-white/75 bg-white/60 backdrop-blur-md">
         {tab === 'trace' ? (
           <>
             <svg
@@ -324,8 +324,8 @@ export function ForceTraceChart({
               className="h-full w-full"
               aria-label="Live drag and lift force trace"
             >
-              <line x1={0} y1={height * 0.5} x2={width} y2={height * 0.5} stroke="#111A2B" strokeWidth={1} />
-              <line x1={0} y1={zeroY} x2={width} y2={zeroY} stroke="#1B2538" strokeWidth={1} />
+              <line x1={0} y1={height * 0.5} x2={width} y2={height * 0.5} stroke="rgba(12, 34, 68, 0.1)" strokeWidth={1} />
+              <line x1={0} y1={zeroY} x2={width} y2={zeroY} stroke="rgba(12, 34, 68, 0.2)" strokeWidth={1} />
               {baseY !== null ? (
                 <line
                   x1={0}
@@ -405,7 +405,7 @@ export function ForceTraceChart({
                       cy={fy}
                       r={3.2}
                       fill={feat.kind === 'stagnation' ? '#F59E0B' : '#EF4444'}
-                      stroke="#05070B"
+                      stroke="rgba(255, 255, 255, 0.9)"
                       strokeWidth={1}
                     />
                   );

@@ -105,8 +105,8 @@ export function LeftPanel3D({
     <aside
       aria-label="3D CAD Tunnel Controls"
       className={`${
-        open ? 'flex fixed inset-y-14 left-0 z-40 w-[280px] shadow-2xl' : 'hidden'
-      } shrink-0 flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-panel)] lg:static lg:inset-auto lg:z-auto lg:flex lg:w-[272px] lg:shadow-none`}
+        open ? 'flex fixed inset-y-2.5 left-2.5 top-[4.5rem] z-40 w-[280px] rounded-2xl shadow-2xl' : 'hidden'
+      } liquid-glass shrink-0 flex-col overflow-hidden lg:static lg:inset-auto lg:z-auto lg:my-2.5 lg:ml-2.5 lg:flex lg:w-[272px] lg:rounded-2xl`}
     >
       <div className="panel-head">
         <span className="panel-title">

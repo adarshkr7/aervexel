@@ -225,8 +225,8 @@ export function LeftPanel<TScene extends string>({
     <aside
       aria-label="2D Wind Tunnel Controls"
       className={`${
-        open ? 'fixed inset-y-0 left-0 top-14 z-40 flex shadow-2xl' : 'hidden'
-      } w-[264px] shrink-0 flex-col divide-y divide-[var(--border-subtle)] overflow-y-auto border-r border-[var(--border-subtle)] bg-[var(--bg-panel)] panel-scroll lg:static lg:z-auto lg:flex lg:shadow-none`}
+        open ? 'fixed inset-y-2.5 left-2.5 top-[4.5rem] z-40 flex rounded-2xl shadow-2xl' : 'hidden'
+      } liquid-glass w-[264px] shrink-0 flex-col divide-y divide-[var(--border-default)] overflow-y-auto panel-scroll lg:static lg:z-auto lg:my-2.5 lg:ml-2.5 lg:flex lg:rounded-2xl`}
     >
       {/* Mobile drawer header */}
       <div className="flex items-center justify-between px-3.5 py-2.5 lg:hidden">

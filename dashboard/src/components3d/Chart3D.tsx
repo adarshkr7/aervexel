@@ -92,7 +92,7 @@ export function Chart3D({
   const zeroY = h - 4 - Math.max(0, Math.min(1, zeroNorm)) * (h - 8);
 
   return (
-    <div className="mt-2 w-full rounded-lg border border-[var(--border-default)] bg-[var(--bg-panel)] px-3 py-2">
+    <div className="liquid-glass mt-2 w-full rounded-2xl px-3 py-2">
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[10px]">
         <div className="flex min-w-0 items-center gap-2 font-mono">
           <div className="inline-flex shrink-0 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5">
@@ -166,12 +166,12 @@ export function Chart3D({
         </div>
       </div>
 
-      <div className="relative mt-1.5 h-14 w-full overflow-hidden rounded border border-[var(--border-subtle)] bg-[var(--bg-viewport)]">
+      <div className="relative mt-1.5 h-14 w-full overflow-hidden rounded-lg border border-white/75 bg-white/60 backdrop-blur-md">
         {tab === 'trace' ? (
           <>
             <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className="h-full w-full">
-              <line x1={0} y1={h * 0.5} x2={w} y2={h * 0.5} stroke="#111A2B" strokeWidth={1} />
-              <line x1={0} y1={zeroY} x2={w} y2={zeroY} stroke="#1B2538" strokeWidth={1} />
+              <line x1={0} y1={h * 0.5} x2={w} y2={h * 0.5} stroke="rgba(12, 34, 68, 0.1)" strokeWidth={1} />
+              <line x1={0} y1={zeroY} x2={w} y2={zeroY} stroke="rgba(12, 34, 68, 0.2)" strokeWidth={1} />
               <path d={makePath(series.map((s) => s.cd), minV, maxV)} fill="none" stroke="#3B82F6" strokeWidth="1.6" />
               <path d={makePath(series.map((s) => s.cl), minV, maxV)} fill="none" stroke="#10B981" strokeWidth="1.4" />
               <path d={makePath(series.map((s) => s.cs), minV, maxV)} fill="none" stroke="#F59E0B" strokeWidth="1.2" opacity="0.88" />

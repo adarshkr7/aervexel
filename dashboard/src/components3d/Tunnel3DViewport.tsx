@@ -700,8 +700,8 @@ export function Tunnel3DViewport({
     <div
       className={
         isFullscreen
-          ? 'fixed inset-0 z-50 flex flex-col bg-[var(--bg-viewport)]'
-          : 'relative min-h-0 flex-1 overflow-hidden rounded-xl border border-[var(--border-default)] bg-[var(--bg-viewport)] shadow-[0_24px_70px_rgba(0,0,0,0.72)]'
+          ? 'fixed inset-0 z-50 flex flex-col bg-[var(--bg-tunnel)]'
+          : 'relative min-h-0 flex-1 overflow-hidden rounded-2xl border border-white/75 bg-[var(--bg-tunnel)] shadow-[0_24px_70px_rgba(10,32,72,0.28)]'
       }
       onDragOver={handleDragOver}
       onDragLeave={() => setDraggingOver(false)}
@@ -710,9 +710,9 @@ export function Tunnel3DViewport({
       <div ref={containerRef} className="h-full w-full" />
 
       {draggingOver ? (
-        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center border-2 border-dashed border-[var(--accent-cobalt-hi)] bg-[#05070B]/85 backdrop-blur-sm">
-          <div className="rounded-xl border border-[#3B82F6]/45 bg-[var(--bg-panel)] px-5 py-3 text-center">
-            <p className="font-mono text-xs font-semibold text-[var(--accent-cobalt-hi)]">DROP 3D CAD MESH</p>
+        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center border-2 border-dashed border-[var(--accent-cobalt)] bg-white/55 backdrop-blur-md">
+          <div className="liquid-glass rounded-2xl px-5 py-3 text-center">
+            <p className="font-mono text-xs font-semibold text-[var(--accent-cobalt)]">DROP 3D CAD MESH</p>
             <p className="mt-1 text-[11px] text-[var(--text-secondary)]">
               .stl · .obj · .glb / .gltf · .step / .stp (OpenCASCADE WASM)
             </p>
@@ -724,7 +724,7 @@ export function Tunnel3DViewport({
       <div className="pointer-events-none absolute inset-x-3 top-3 flex flex-wrap items-start justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           {isFullscreen ? (
-            <span className="flex items-center gap-2 rounded-md border border-[var(--border-default)] bg-[#0A0F18]/85 px-2 py-1 backdrop-blur-md">
+            <span className="flex items-center gap-2 rounded-xl border border-white/75 bg-white/80 px-2.5 py-1 backdrop-blur-xl shadow-sm">
               <img
                 src="/logo.png"
                 alt=""
@@ -735,18 +735,18 @@ export function Tunnel3DViewport({
               <span className="font-display text-[13px] font-semibold text-[var(--text-primary)]">
                 Aervexel
               </span>
-              <span className="h-3 w-px bg-[var(--border-subtle)]" />
+              <span className="h-3 w-px bg-[var(--border-default)]" />
               <span className="telemetry-num text-[10px] text-[var(--text-secondary)]">
                 D3Q19 · {grid.label} · {groundMode === 'moving-ground' ? 'Moving Ground' : 'Free-Air'}
               </span>
             </span>
           ) : (
-            <span className="telemetry-num rounded-md border border-[var(--border-default)] bg-[#0A0F18]/85 px-2.5 py-1 text-[10px] text-[var(--text-secondary)] backdrop-blur-md">
+            <span className="telemetry-num rounded-xl border border-white/75 bg-white/80 px-2.5 py-1 text-[10px] font-medium text-[var(--text-primary)] backdrop-blur-xl shadow-sm">
               D3Q19 · {grid.label} · {groundMode === 'moving-ground' ? 'Moving Ground' : 'Free-Air'}
             </span>
           )}
           {blockagePct > 10 ? (
-            <span className="telemetry-num flex items-center gap-1 rounded-md border border-[#F59E0B]/45 bg-[#0A0F18]/90 px-2 py-1 text-[10px] font-medium text-[var(--status-warn)] backdrop-blur-md">
+            <span className="telemetry-num flex items-center gap-1 rounded-xl border border-[#D97706]/40 bg-white/85 px-2.5 py-1 text-[10px] font-medium text-[var(--status-warn)] backdrop-blur-xl shadow-sm">
               <Icon name="alert" className="h-3 w-3 shrink-0" />
               Blockage {blockagePct.toFixed(1)}% &gt; 10%
             </span>
@@ -755,12 +755,12 @@ export function Tunnel3DViewport({
 
         <div className="pointer-events-auto ml-auto flex items-center gap-1.5">
           {isFullscreen && status ? (
-            <div className="hidden items-center gap-2.5 rounded-md border border-[var(--border-default)] bg-[#0A0F18]/85 px-2.5 py-1 font-mono text-[11px] backdrop-blur-md sm:flex">
+            <div className="hidden items-center gap-2.5 rounded-xl border border-white/75 bg-white/80 px-2.5 py-1 font-mono text-[11px] backdrop-blur-xl shadow-sm sm:flex">
               <span className={`flex items-center gap-1.5 font-sans font-medium ${status.toneClass}`}>
                 <span className={`h-1.5 w-1.5 rounded-full ${status.dotClass}`} />
                 {status.label}
               </span>
-              <span className="h-3 w-px bg-[var(--border-subtle)]" />
+              <span className="h-3 w-px bg-[var(--border-default)]" />
               <span className="telemetry-num text-[var(--text-secondary)]">
                 C<sub>D</sub> <strong className="font-medium text-[var(--text-primary)]">{cdValue ?? '—'}</strong>
               </span>
@@ -770,19 +770,19 @@ export function Tunnel3DViewport({
             </div>
           ) : null}
 
-          <div className="flex items-center gap-1 rounded-md border border-[var(--border-default)] bg-[#0A0F18]/85 p-1 backdrop-blur-md">
+          <div className="flex items-center gap-1 rounded-xl border border-white/75 bg-white/80 p-1 backdrop-blur-xl shadow-sm">
             {(['iso', 'side', 'front', 'top'] as const).map((view) => (
               <button
                 key={view}
                 type="button"
                 onClick={() => setCameraPreset(view)}
                 title={`Snap camera to ${view.toUpperCase()} view`}
-                className="rounded px-2 py-0.5 font-mono text-[10px] uppercase text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+                className="rounded-lg px-2 py-0.5 font-mono text-[10px] uppercase text-[var(--text-secondary)] transition-colors hover:bg-white hover:text-[var(--text-primary)]"
               >
                 {view}
               </button>
             ))}
-            <span className="mx-0.5 h-3 w-px bg-[var(--border-subtle)]" />
+            <span className="mx-0.5 h-3 w-px bg-[var(--border-default)]" />
             <button
               type="button"
               onClick={onToggleFullscreen}

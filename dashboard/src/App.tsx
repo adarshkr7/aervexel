@@ -2054,7 +2054,7 @@ export default function App() {
   return (
     <main className="relative flex h-screen w-screen flex-col overflow-hidden bg-[var(--bg-viewport)] text-[var(--text-primary)]">
       {visionError ? (
-        <div className="pointer-events-auto absolute left-1/2 top-14 z-50 w-[min(92vw,34rem)] -translate-x-1/2 rounded-xl border border-[#EF4444]/40 bg-[#0A0F18]/95 px-4 py-2.5 text-[12px] leading-5 text-[var(--text-primary)] shadow-2xl backdrop-blur-md">
+        <div className="liquid-glass pointer-events-auto absolute left-1/2 top-20 z-50 w-[min(92vw,34rem)] -translate-x-1/2 rounded-2xl border border-[#DC2626]/40 px-4 py-2.5 text-[12px] leading-5 text-[var(--text-primary)] shadow-2xl">
           <div className="flex items-start justify-between gap-3">
             <p className="text-[var(--status-danger)]">{visionError}</p>
             <button
@@ -2250,8 +2250,8 @@ export default function App() {
               onDrop={handleCanvasDrop}
               className={
                 isFullscreen
-                  ? 'fixed inset-0 z-50 flex flex-col bg-[var(--bg-viewport)]'
-                  : 'relative overflow-hidden rounded-xl border border-[var(--border-default)] bg-[var(--bg-viewport)] shadow-[0_24px_70px_rgba(0,0,0,0.72)]'
+                  ? 'fixed inset-0 z-50 flex flex-col bg-[var(--bg-tunnel)]'
+                  : 'relative overflow-hidden rounded-2xl border border-white/75 bg-[var(--bg-tunnel)] shadow-[0_24px_70px_rgba(10,32,72,0.28)]'
               }
               style={
                 isFullscreen
@@ -2305,7 +2305,7 @@ export default function App() {
                   className="pointer-events-none absolute inset-y-0 w-px border-l border-dashed border-[#3B82F6]/85 shadow-[0_0_8px_rgba(59,130,246,0.45)]"
                   style={{ left: `${wakeRakeXNorm * 100}%` }}
                 >
-                  <span className="telemetry-num absolute right-1.5 top-10 rounded border border-[var(--border-default)] bg-[#0A0F18]/90 px-1.5 py-0.5 text-[9px] text-[var(--accent-cobalt-hi)]">
+                  <span className="telemetry-num absolute right-1.5 top-10 rounded-md border border-white/70 bg-white/80 px-1.5 py-0.5 text-[9px] font-medium text-[var(--accent-cobalt)] backdrop-blur-xl shadow-sm">
                     RAKE {snapshot?.wakeRake ? `x=${snapshot.wakeRake.xCell}` : `${Math.round(wakeRakeXNorm * 100)}%`}
                   </span>
                 </div>
@@ -2333,7 +2333,7 @@ export default function App() {
               {/* Top-left subtle tunnel coordinate/border tag */}
               <div className="pointer-events-none absolute left-3 top-3 flex items-center gap-2">
                 {isFullscreen ? (
-                  <span className="flex items-center gap-2 rounded-md border border-[var(--border-default)] bg-[#0A0F18]/85 px-2 py-1 backdrop-blur-md">
+                  <span className="flex items-center gap-2 rounded-xl border border-white/75 bg-white/80 px-2.5 py-1 backdrop-blur-xl shadow-sm">
                     <img
                       src="/logo.png"
                       alt=""
@@ -2344,18 +2344,18 @@ export default function App() {
                     <span className="font-display text-[13px] font-semibold text-[var(--text-primary)]">
                       Aervexel
                     </span>
-                    <span className="h-3 w-px bg-[var(--border-subtle)]" />
+                    <span className="h-3 w-px bg-[var(--border-default)]" />
                     <span className="telemetry-num text-[10px] text-[var(--text-secondary)]">
                       D2Q9 · {gridSpec.width}×{gridSpec.height}
                     </span>
                   </span>
                 ) : (
-                  <span className="telemetry-num rounded-md border border-[var(--border-default)] bg-[#0A0F18]/80 px-2 py-1 text-[10px] text-[var(--text-secondary)] backdrop-blur-md">
+                  <span className="telemetry-num rounded-xl border border-white/75 bg-white/80 px-2.5 py-1 text-[10px] font-medium text-[var(--text-primary)] backdrop-blur-xl shadow-sm">
                     D2Q9 · {gridSpec.width}×{gridSpec.height}
                   </span>
                 )}
                 {stats?.touchesBorder ? (
-                  <span className="flex items-center gap-1 rounded-md border border-[#EF4444]/45 bg-[#0A0F18]/90 px-2 py-1 text-[10px] font-medium text-[var(--status-danger)] backdrop-blur-md">
+                  <span className="flex items-center gap-1 rounded-xl border border-[#DC2626]/40 bg-white/85 px-2.5 py-1 text-[10px] font-medium text-[var(--status-danger)] backdrop-blur-xl shadow-sm">
                     <Icon name="alert" className="h-3 w-3 shrink-0" />
                     Open contour — keep inside safe zone
                   </span>
@@ -2366,12 +2366,12 @@ export default function App() {
               <div className="absolute right-3 top-3 flex items-center gap-1.5">
                 {isFullscreen ? (
                   <>
-                    <div className="hidden items-center gap-2.5 rounded-md border border-[var(--border-default)] bg-[#0A0F18]/85 px-2.5 py-1 font-mono text-[11px] backdrop-blur-md sm:flex">
+                    <div className="hidden items-center gap-2.5 rounded-xl border border-white/75 bg-white/80 px-2.5 py-1 font-mono text-[11px] backdrop-blur-xl shadow-sm sm:flex">
                       <span className={`flex items-center gap-1.5 font-sans font-medium ${status.toneClass}`}>
                         <span className={`h-1.5 w-1.5 rounded-full ${status.dotClass}`} />
                         {status.label}
                       </span>
-                      <span className="h-3 w-px bg-[var(--border-subtle)]" />
+                      <span className="h-3 w-px bg-[var(--border-default)]" />
                       <span className="telemetry-num text-[var(--text-secondary)]">
                         c<sub>d</sub> <strong className="font-medium text-[var(--text-primary)]">{cdValue}</strong>
                       </span>
@@ -2383,10 +2383,10 @@ export default function App() {
                       type="button"
                       onClick={toggleSnap}
                       title="Snap & freeze (Space)"
-                      className={`rounded-md border px-2.5 py-1 text-[11px] font-medium backdrop-blur-md transition-colors ${
+                      className={`rounded-xl border px-2.5 py-1 text-[11px] font-medium backdrop-blur-xl shadow-sm transition-colors ${
                         snapFrozen
-                          ? 'border-[var(--accent-cobalt-hi)] bg-[var(--accent-cobalt)] text-white'
-                          : 'border-[var(--border-default)] bg-[#0A0F18]/85 text-[var(--text-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)]'
+                          ? 'border-[var(--accent-cobalt)] bg-[var(--accent-cobalt)] text-white'
+                          : 'border-white/75 bg-white/80 text-[var(--text-primary)] hover:bg-white'
                       }`}
                     >
                       {snapFrozen ? 'Live' : 'Freeze'}
@@ -2399,7 +2399,7 @@ export default function App() {
                   onClick={toggleFullscreen}
                   title={isFullscreen ? 'Exit fullscreen (F / Esc)' : 'Fullscreen mode (F)'}
                   aria-label={isFullscreen ? 'Exit fullscreen' : 'Open fullscreen'}
-                  className="flex h-7 items-center gap-1.5 rounded-md border border-[var(--border-default)] bg-[#0A0F18]/85 px-2 text-[11px] font-medium text-[var(--text-primary)] backdrop-blur-md transition-colors hover:border-[var(--accent-cobalt-hi)] hover:bg-[var(--bg-elevated)]"
+                  className="flex h-7 items-center gap-1.5 rounded-xl border border-white/75 bg-white/80 px-2.5 text-[11px] font-medium text-[var(--text-primary)] backdrop-blur-xl shadow-sm transition-colors hover:bg-white"
                 >
                   <Icon name={isFullscreen ? 'compress' : 'expand'} className="h-3.5 w-3.5 text-[var(--accent-cobalt-hi)]" />
                   <span className="hidden sm:inline">{isFullscreen ? 'Exit' : 'Fullscreen'}</span>

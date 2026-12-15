@@ -135,8 +135,8 @@ export function RightPanel({
     <aside
       aria-label="Section Telemetry"
       className={`${
-        open ? 'fixed inset-y-0 right-0 top-14 z-40 flex shadow-2xl' : 'hidden'
-      } w-[284px] shrink-0 flex-col border-l border-[var(--border-subtle)] bg-[var(--bg-panel)] lg:static lg:z-auto lg:flex lg:shadow-none`}
+        open ? 'fixed inset-y-2.5 right-2.5 top-[4.5rem] z-40 flex rounded-2xl shadow-2xl' : 'hidden'
+      } liquid-glass w-[284px] shrink-0 flex-col overflow-hidden lg:static lg:z-auto lg:my-2.5 lg:mr-2.5 lg:flex lg:rounded-2xl`}
     >
       {/* Block 1: Pinned Header & Convective t* hairline */}
       <div className="panel-head">
@@ -178,7 +178,7 @@ export function RightPanel({
             style={{ width: `${timelinePct}%` }}
           />
           <span
-            className="absolute inset-y-0 w-px bg-[#F1F5F9]/55"
+            className="absolute inset-y-0 w-px bg-[var(--text-primary)]/45"
             style={{ left: `${minGatePct}%` }}
             title={`Minimum settle gate t* ${PHYSICS.convectiveSettleTime} · bar fills to t* ${timelineMax}`}
           />

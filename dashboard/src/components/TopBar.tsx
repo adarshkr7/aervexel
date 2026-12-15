@@ -80,28 +80,33 @@ export function TopBar({
           : '384×192';
 
   return (
-    <header className="relative z-30 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3 sm:px-4 lg:px-0">
+    <header className="liquid-glass relative z-30 mx-2.5 mt-2.5 flex h-14 shrink-0 items-center justify-between gap-2 rounded-2xl px-3 sm:px-4 lg:px-0">
       {/* Left: Architectural Brand Lockup aligned to Left Rail */}
       <div
-        className={`flex items-center gap-2 lg:h-full lg:shrink-0 lg:border-r lg:border-[var(--border-subtle)] lg:px-3.5 ${
+        className={`flex items-center gap-2 lg:h-full lg:shrink-0 lg:border-r lg:border-[var(--border-default)] lg:px-3.5 ${
           tunnelMode === '3d' ? 'lg:w-[272px]' : 'lg:w-[264px]'
         }`}
       >
+        <div className="hidden items-center gap-1.5 pr-1.5 lg:flex" aria-hidden="true">
+          <span className="h-2.5 w-2.5 rounded-full bg-[#FF5F57] shadow-inner" />
+          <span className="h-2.5 w-2.5 rounded-full bg-[#FEBC2E] shadow-inner" />
+          <span className="h-2.5 w-2.5 rounded-full bg-[#28C840] shadow-inner" />
+        </div>
         <a
           href="/"
           title="Aervexel home"
-          className="group flex items-center gap-2.5 rounded-lg py-0.5 pr-1 transition-opacity hover:opacity-90"
+          className="group flex items-center gap-2 rounded-lg py-0.5 pr-1 transition-opacity hover:opacity-90"
         >
-          <div className="relative flex h-[34px] w-[34px] shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[var(--border-default)] bg-[var(--bg-viewport)] shadow-[0_0_20px_var(--accent-cobalt-tint)] transition-colors group-hover:border-[var(--accent-cobalt-hi)]">
+          <div className="relative flex h-[30px] w-[30px] shrink-0 items-center justify-center overflow-hidden rounded-lg border border-white/75 bg-white/80 shadow-sm transition-colors group-hover:border-[var(--accent-cobalt)]">
             <img
               src="/logo.png"
               alt="Aervexel streamline mark"
-              width={34}
-              height={34}
+              width={30}
+              height={30}
               className="h-full w-full object-cover"
             />
           </div>
-          <span className="font-display text-[18px] font-semibold tracking-[-0.025em] text-[var(--text-primary)] sm:text-[19px]">
+          <span className="font-display text-[17px] font-semibold tracking-[-0.025em] text-[var(--text-primary)] sm:text-[18px]">
             Aervexel
           </span>
         </a>

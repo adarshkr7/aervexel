@@ -47,8 +47,8 @@ export function RightPanel3D({
     <aside
       aria-label="3D Aerodynamic Telemetry"
       className={`${
-        open ? 'flex fixed inset-y-14 right-0 z-40 w-[292px] shadow-2xl' : 'hidden'
-      } shrink-0 flex-col border-l border-[var(--border-subtle)] bg-[var(--bg-panel)] lg:static lg:inset-auto lg:z-auto lg:flex lg:w-[292px] lg:shadow-none`}
+        open ? 'flex fixed inset-y-2.5 right-2.5 top-[4.5rem] z-40 w-[292px] rounded-2xl shadow-2xl' : 'hidden'
+      } liquid-glass shrink-0 flex-col overflow-hidden lg:static lg:inset-auto lg:z-auto lg:my-2.5 lg:mr-2.5 lg:flex lg:w-[292px] lg:rounded-2xl`}
     >
       <div className="panel-head">
         <span className="panel-title">
@@ -76,7 +76,7 @@ export function RightPanel3D({
             style={{ width: `${pct}%` }}
           />
           <span
-            className="absolute inset-y-0 w-px bg-[#F1F5F9]/55"
+            className="absolute inset-y-0 w-px bg-[var(--text-primary)]/45"
             style={{ left: `${minGatePct}%` }}
             title={`Minimum settle gate t* ${TELEMETRY_3D.convectiveSettleTime} · settles at t* ${reqT.toFixed(0)}`}
           />
