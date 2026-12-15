@@ -94,7 +94,7 @@ interface SimResources {
   readonly reducer: ForceReducer;
 }
 
-const SUBSTEP_LADDER = [4, 6, 8, 10, 12] as const;
+const SUBSTEP_LADDER = [8, 10, 12, 14] as const;
 
 /** Display-mask reconstruction kernel; σ ≈ 1.2 lattice cells. */
 const BLUR_KERNEL = [1, 6, 15, 20, 15, 6, 1] as const;
@@ -1058,7 +1058,7 @@ export class LbmEngine implements ISolverBackend {
     const index = SUBSTEP_LADDER.indexOf(this.substeps as (typeof SUBSTEP_LADDER)[number]);
     if (index === -1) return;
 
-    if (meanFrameMs > 22.0) {
+    if (meanFrameMs > 30.0) {
       this.lowFpsStreak += 1;
       this.highFpsStreak = 0;
       if (this.lowFpsStreak >= 3 && index > 0) {

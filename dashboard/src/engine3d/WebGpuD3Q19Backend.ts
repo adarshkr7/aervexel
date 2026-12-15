@@ -32,7 +32,7 @@ import {
 import type { ISolver3DBackend, WebGpu3DCapabilities } from './Solver3DBackend';
 import { voxelizeCadToTunnel } from './voxelizer3d';
 
-const SUBSTEP_LADDER_3D = [2, 4, 6, 8, 10, 12] as const;
+const SUBSTEP_LADDER_3D = [4, 6, 8, 10, 12] as const;
 const MAX_Q_WAKE_POINTS = 6144;
 
 interface Force3DStagingSlot {
@@ -1240,7 +1240,7 @@ export class WebGpuD3Q19Backend implements ISolver3DBackend {
     if (this.warmupFrames < 30 || this.fixedSubsteps !== null) return;
     const idx = SUBSTEP_LADDER_3D.indexOf(this.substeps as (typeof SUBSTEP_LADDER_3D)[number]);
     if (idx === -1) return;
-    if (meanMs > 20.0) {
+    if (meanMs > 30.0) {
       this.lowFpsStreak += 1;
       this.highFpsStreak = 0;
       if (this.lowFpsStreak >= 3 && idx > 0) {

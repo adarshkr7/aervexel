@@ -143,11 +143,11 @@ function readUrlOptions(): UrlOptions {
   const grid: GridPresetId =
     gridParam === 'fast'
       ? 'fast'
-      : gridParam === 'standard'
-        ? 'standard'
+      : gridParam === 'fine'
+        ? 'fine'
         : gridParam === 'ultra'
           ? 'ultra'
-          : 'fine';
+          : 'standard';
   const backendParam = params.get('backend');
   // Camera compositing only exists on the WebGL2 path, so a vision scene must
   // not boot the WebGPU backend.
