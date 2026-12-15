@@ -184,7 +184,7 @@ function readUrlOptions(): UrlOptions {
   const u0Param = params.get('u0');
   const u0Raw = u0Param !== null ? Number(u0Param) : NaN;
   const inletSpeed =
-    Number.isFinite(u0Raw) && u0Raw >= 0.0 && u0Raw <= 0.11
+    Number.isFinite(u0Raw) && u0Raw >= 0.0 && u0Raw <= 0.22
       ? u0Raw
       : (presetDefaults.u0 ?? PHYSICS.inletSpeed);
 

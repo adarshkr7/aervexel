@@ -108,7 +108,7 @@ export const PHYSICS = {
   /** Macroscopic safety clamps. */
   rhoMin: 0.7,
   rhoMax: 1.3,
-  speedLimit: 0.18,
+  speedLimit: 0.35,
   populationMin: 0.0,
   populationMax: 2.0,
 

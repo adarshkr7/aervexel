@@ -870,7 +870,7 @@ export function LeftPanel<TScene extends string>({
           <input
             type="range"
             min={0.0}
-            max={0.12}
+            max={0.22}
             step={0.005}
             value={inletSpeed}
             onChange={(event) => onInletSpeedChange(Number(event.target.value))}

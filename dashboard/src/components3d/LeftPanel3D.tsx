@@ -398,7 +398,7 @@ export function LeftPanel3D({
             <input
               type="range"
               min={0}
-              max={0.14}
+              max={0.24}
               step={0.005}
               value={inletSpeed}
               onChange={(e) => onInletSpeedChange(Number(e.target.value))}

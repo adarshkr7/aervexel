@@ -831,7 +831,7 @@ export class WebGpuD3Q19Backend implements ISolver3DBackend {
   }
 
   setInletSpeed(speed: number): void {
-    this.inletSpeed = Math.max(0, Math.min(0.14, speed));
+    this.inletSpeed = Math.max(0, Math.min(0.24, speed));
     this.resetSettling();
   }
 

@@ -375,8 +375,8 @@ export function Tunnel3DViewport({
     const streamMat = new THREE.LineBasicMaterial({
       vertexColors: true,
       transparent: true,
-      opacity: 0.96,
-      blending: THREE.AdditiveBlending,
+      opacity: 0.42,
+      blending: THREE.NormalBlending,
       depthWrite: false,
     });
     const streamLines = new THREE.LineSegments(streamGeom, streamMat);
@@ -386,11 +386,11 @@ export function Tunnel3DViewport({
     const spriteTex = createWakeSpriteTexture();
     const streamHeadGeom = new THREE.BufferGeometry();
     const streamHeadMat = new THREE.PointsMaterial({
-      size: 2.0,
+      size: 1.45,
       map: spriteTex,
       vertexColors: true,
       transparent: true,
-      opacity: 0.9,
+      opacity: 0.65,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
@@ -400,11 +400,11 @@ export function Tunnel3DViewport({
 
     const qGeom = new THREE.BufferGeometry();
     const qMat = new THREE.PointsMaterial({
-      size: 2.3,
+      size: 1.7,
       map: spriteTex,
       vertexColors: true,
       transparent: true,
-      opacity: 0.78,
+      opacity: 0.45,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
@@ -602,16 +602,18 @@ export function Tunnel3DViewport({
     if (showStreams && visFields.streamlineVertices) {
       const cnt = visFields.streamlineCount;
       const trail = visFields.streamlineSegments;
-      const segs = cnt * (trail - 1);
+      const stride = 3;
+      const shownCnt = Math.ceil(cnt / stride);
+      const segs = shownCnt * (trail - 1);
       const pos = new Float32Array(segs * 6);
       const col = new Float32Array(segs * 6);
-      const headPos = new Float32Array(cnt * 3);
-      const headCol = new Float32Array(cnt * 3);
+      const headPos = new Float32Array(shownCnt * 3);
+      const headCol = new Float32Array(shownCnt * 3);
       const raw = visFields.streamlineVertices;
 
       let cursor = 0;
       let headCursor = 0;
-      for (let i = 0; i < cnt; i += 1) {
+      for (let i = 0; i < cnt; i += stride) {
         const base = i * trail;
         const hIdx = base * 4;
         const hxRaw = raw[hIdx];

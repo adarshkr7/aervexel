@@ -634,7 +634,7 @@ export class WebGpuLbmBackend implements ISolverBackend {
   }
 
   setInletSpeed(speed: number): void {
-    this.inletSpeed = Math.max(0.0, Math.min(0.11, speed));
+    this.inletSpeed = Math.max(0.0, Math.min(0.22, speed));
     this.settleSteps = 0;
     this.settledHistory = [];
     this.recentForces = [];
