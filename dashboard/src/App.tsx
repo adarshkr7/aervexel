@@ -2241,27 +2241,17 @@ export default function App() {
         />
 
         {/* Center Workbench Stage */}
-        <section className="flex min-w-0 flex-1 flex-col items-center justify-center bg-[var(--bg-viewport)] p-3 sm:p-4 lg:p-5">
-          {/* Size-container wrapper ensures the tunnel box holds exact 2:1 lattice aspect */}
-          <div className="relative flex min-h-0 w-full flex-1 items-center justify-center [container-type:size]">
-            <div
-              ref={tunnelBoxRef}
-              onDragOver={handleCanvasDragOver}
-              onDrop={handleCanvasDrop}
-              className={
-                isFullscreen
-                  ? 'fixed inset-0 z-50 flex flex-col bg-[var(--bg-tunnel)]'
-                  : 'relative overflow-hidden rounded-[22px] border border-white/80 bg-[var(--bg-tunnel)] ring-4 ring-white/35 shadow-[0_28px_72px_rgba(10,32,72,0.32),inset_0_1px_0_rgba(255,255,255,0.45)]'
-              }
-              style={
-                isFullscreen
-                  ? undefined
-                  : {
-                      width: 'min(100cqw, 200cqh)',
-                      height: 'min(50cqw, 100cqh)',
-                    }
-              }
-            >
+        <section className="flex min-w-0 flex-1 flex-col bg-[var(--bg-viewport)] p-3 sm:p-4 lg:p-5">
+          <div
+            ref={tunnelBoxRef}
+            onDragOver={handleCanvasDragOver}
+            onDrop={handleCanvasDrop}
+            className={
+              isFullscreen
+                ? 'fixed inset-0 z-50 flex flex-col bg-[var(--bg-tunnel)]'
+                : 'relative min-h-0 w-full flex-1 overflow-hidden rounded-[22px] border border-white/80 bg-[var(--bg-tunnel)] ring-4 ring-white/35 shadow-[0_28px_72px_rgba(10,32,72,0.32),inset_0_1px_0_rgba(255,255,255,0.45)]'
+            }
+          >
               {/* Solver Wind Tunnel Canvas (remounts cleanly when toggling WebGL2 <-> WebGPU) */}
               <canvas
                 key={backendKind}
@@ -2406,7 +2396,6 @@ export default function App() {
                 </button>
               </div>
             </div>
-          </div>
 
           <FlowOverlay
             viewMode={viewMode}
