@@ -87,11 +87,6 @@ export function TopBar({
           tunnelMode === '3d' ? 'lg:w-[272px]' : 'lg:w-[264px]'
         }`}
       >
-        <div className="hidden items-center gap-1.5 pr-1.5 lg:flex" aria-hidden="true">
-          <span className="h-2.5 w-2.5 rounded-full bg-[#FF5F57] shadow-inner" />
-          <span className="h-2.5 w-2.5 rounded-full bg-[#FEBC2E] shadow-inner" />
-          <span className="h-2.5 w-2.5 rounded-full bg-[#28C840] shadow-inner" />
-        </div>
         <a
           href="/"
           title="Aervexel home"
