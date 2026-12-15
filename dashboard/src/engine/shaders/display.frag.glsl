@@ -23,9 +23,9 @@ uniform float uHasVideo;
 layout(location = 0) out vec4 outColor;
 
 const vec3 BG = vec3(0.027, 0.043, 0.071);
-const vec3 SMOKE = vec3(0.74, 0.93, 1.0);
-const vec3 CYAN = vec3(0.18, 0.79, 1.0);
-const vec3 AMBER = vec3(1.0, 0.62, 0.22);
+const vec3 SMOKE = vec3(0.84, 0.96, 1.0);
+const vec3 CYAN = vec3(0.22, 0.84, 1.0);
+const vec3 AMBER = vec3(1.0, 0.65, 0.25);
 const vec3 GOLD = vec3(0.98, 0.83, 0.4);
 
 ivec2 gridMax() {
@@ -47,7 +47,8 @@ vec4 sampleSmooth(sampler2D tex, vec2 g) {
   vec2 c = g - 0.5;
   vec2 base = floor(c);
   vec2 f = c - base;
-  f = f * f * (3.0 - 2.0 * f);
+  // Quintic C2 Hermite interpolation eliminates bilinear/cubic creases in wakes.
+  f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
   ivec2 i = ivec2(base);
   vec4 a = texelAt(tex, i);
   vec4 b = texelAt(tex, i + ivec2(1, 0));

@@ -143,11 +143,11 @@ function readUrlOptions(): UrlOptions {
   const grid: GridPresetId =
     gridParam === 'fast'
       ? 'fast'
-      : gridParam === 'fine'
-        ? 'fine'
+      : gridParam === 'standard'
+        ? 'standard'
         : gridParam === 'ultra'
           ? 'ultra'
-          : 'standard';
+          : 'fine';
   const backendParam = params.get('backend');
   // Camera compositing only exists on the WebGL2 path, so a vision scene must
   // not boot the WebGPU backend.
@@ -389,7 +389,7 @@ export default function App() {
   const [wallMode, setWallMode] = useState<WallMode>(URL_OPTIONS.wallMode);
   const [smagorinskyCs, setSmagorinskyCs] = useState<number>(URL_OPTIONS.smagorinskyCs);
   const [mrtEnabled, setMrtEnabled] = useState(true);
-  const [particlesEnabled, setParticlesEnabled] = useState(false);
+  const [particlesEnabled, setParticlesEnabled] = useState(true);
   const [wakeRakeEnabled, setWakeRakeEnabled] = useState(false);
   const [wakeRakeXNorm, setWakeRakeXNorm] = useState(0.55);
   const [sweepKind, setSweepKind] = useState<'airfoil-polar' | 're-sweep' | null>(null);

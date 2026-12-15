@@ -388,8 +388,8 @@ export function LeftPanel3D({
 
           <div>
             <div className="mb-0.5 flex justify-between font-mono text-[10px]">
-              <span className="text-[var(--text-secondary)]">
-                Inlet u<sub>0</sub>
+              <span className="font-medium text-[var(--text-secondary)]">
+                Fluid Speed (u<sub>0</sub>)
               </span>
               <span className="telemetry-num text-[var(--text-primary)]">
                 {inletSpeed.toFixed(3)} · Ma {(inletSpeed * Math.sqrt(3)).toFixed(3)}

@@ -860,8 +860,8 @@ export function LeftPanel<TScene extends string>({
 
         <div>
           <div className="flex items-baseline justify-between">
-            <span className="text-[10px] text-[var(--text-secondary)]">
-              Inlet u<sub>0</sub>
+            <span className="text-[10px] font-medium text-[var(--text-secondary)]">
+              Fluid Speed (u<sub>0</sub>)
             </span>
             <span className="telemetry-num text-[10px] text-[var(--text-primary)]">
               {inletSpeed.toFixed(3)} · Ma {mach.toFixed(3)}

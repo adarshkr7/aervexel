@@ -442,9 +442,9 @@ fn vsMain(@builtin(vertex_index) vid: u32) -> VsOut {
 }
 
 const BG = vec3<f32>(0.027, 0.043, 0.071);
-const SMOKE = vec3<f32>(0.74, 0.93, 1.0);
-const CYAN = vec3<f32>(0.18, 0.79, 1.0);
-const AMBER = vec3<f32>(1.0, 0.62, 0.22);
+const SMOKE = vec3<f32>(0.84, 0.96, 1.0);
+const CYAN = vec3<f32>(0.22, 0.84, 1.0);
+const AMBER = vec3<f32>(1.0, 0.65, 0.25);
 const GOLD = vec3<f32>(0.98, 0.83, 0.4);
 
 fn cellIdx(q: vec2<i32>) -> u32 {
@@ -456,7 +456,7 @@ fn sampleMacroSmooth(g: vec2<f32>) -> vec4<f32> {
   let c = g - vec2<f32>(0.5);
   let base = floor(c);
   var f = c - base;
-  f = f * f * (3.0 - 2.0 * f);
+  f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
   let i = vec2<i32>(base);
   let a = macroBuf[cellIdx(i)];
   let b = macroBuf[cellIdx(i + vec2<i32>(1, 0))];
@@ -469,7 +469,7 @@ fn sampleDyeSmooth(g: vec2<f32>) -> f32 {
   let c = g - vec2<f32>(0.5);
   let base = floor(c);
   var f = c - base;
-  f = f * f * (3.0 - 2.0 * f);
+  f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
   let i = vec2<i32>(base);
   let a = dyeBuf[cellIdx(i)].x;
   let b = dyeBuf[cellIdx(i + vec2<i32>(1, 0))].x;
