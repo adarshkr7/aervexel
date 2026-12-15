@@ -1287,6 +1287,7 @@ export class LbmEngine implements ISolverBackend {
     bindTexture(gl, this.particleDrawProgram, 'uTex2', 1, velocity);
 
     gl.uniform2f(uniform(this.particleDrawProgram, 'uGridSize'), this.grid.width, this.grid.height);
+    gl.uniform2f(uniform(this.particleDrawProgram, 'uResolution'), viewWidth, viewHeight);
     gl.uniform1f(uniform(this.particleDrawProgram, 'uInletSpeed'), this.inletSpeed);
     gl.uniform1f(uniform(this.particleDrawProgram, 'uPointSize'), Math.max(2.2, 2.5 * dpr));
 

@@ -492,17 +492,25 @@ fn sampleMaskCoverage(g: vec2<f32>, bit: u32) -> f32 {
 
 @fragment
 fn fsMain(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
-  // Match WebGL2 bottom-left origin cleanly.
-  let g = vec2<f32>(
-    (pos.x / max(vp.resX, 1.0)) * f32(vp.width),
-    (1.0 - pos.y / max(vp.resY, 1.0)) * f32(vp.height)
-  );
-  let smoke = clamp(sampleDyeSmooth(g), 0.0, 1.0);
-  let coverage = clamp(sampleMaskCoverage(g, 1u), 0.0, 1.0);
   let bgUv = vec2<f32>(
     pos.x / max(vp.resX, 1.0),
     1.0 - pos.y / max(vp.resY, 1.0)
   );
+  let viewAspect = vp.resX / max(vp.resY, 1.0);
+  let gridAspect = f32(vp.width) / max(f32(vp.height), 1.0);
+  let fitScale = select(
+    vec2<f32>(gridAspect / viewAspect, 1.0),
+    vec2<f32>(1.0, viewAspect / gridAspect),
+    viewAspect < gridAspect
+  );
+  let tunnelUv = (bgUv - vec2<f32>(0.5, 0.5)) / fitScale + vec2<f32>(0.5, 0.5);
+  let inTunnel = tunnelUv.x >= 0.0 && tunnelUv.x <= 1.0 && tunnelUv.y >= 0.0 && tunnelUv.y <= 1.0;
+  let gridSize = vec2<f32>(f32(vp.width), f32(vp.height));
+  let g = tunnelUv * gridSize;
+  let gClamped = clamp(tunnelUv, vec2<f32>(0.0), vec2<f32>(1.0)) * gridSize;
+
+  let smoke = select(0.0, clamp(sampleDyeSmooth(gClamped), 0.0, 1.0), inTunnel);
+  let coverage = select(0.0, clamp(sampleMaskCoverage(gClamped, 1u), 0.0, 1.0), inTunnel);
   let centered = bgUv - vec2<f32>(0.5, 0.5);
   let scaled = centered * vec2<f32>(1.1, 1.45);
   let radialGlow = exp(-dot(scaled, scaled) * 2.2);
@@ -514,75 +522,77 @@ fn fsMain(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     let lat = g / 32.0;
     let d = abs(fract(lat - 0.5) - 0.5) / max(fwidth(lat), vec2<f32>(1e-5));
     let line = 1.0 - min(min(d.x, d.y), 1.0);
-    color += vec3<f32>(0.035, 0.065, 0.095) * line * (1.0 - coverage);
+    let gridStrength = select(0.45, 1.0, inTunnel);
+    color += vec3<f32>(0.06, 0.14, 0.28) * line * gridStrength * (1.0 - coverage);
   }
 
-  if (vp.viewMode == 0u) {
-    let left = sampleMacroSmooth(g - vec2<f32>(1.0, 0.0)).yz;
-    let right = sampleMacroSmooth(g + vec2<f32>(1.0, 0.0)).yz;
-    let bottom = sampleMacroSmooth(g - vec2<f32>(0.0, 1.0)).yz;
-    let top = sampleMacroSmooth(g + vec2<f32>(0.0, 1.0)).yz;
-    let omega = 0.5 * ((right.y - left.y) - (top.x - bottom.x));
-    let s = tanh(omega * 34.0);
-    let tint = select(CYAN, AMBER, s > 0.0);
-    color += tint * abs(s) * 0.5;
-    let glow = smoke * (0.6 + 1.0 * smoke);
-    color = mix(color, SMOKE, clamp(glow, 0.0, 0.95));
-  } else if (vp.viewMode == 1u) {
-    let vel = sampleMacroSmooth(g).yz;
-    let spd = length(vel);
-    let norm = clamp(spd / max(1.25 * vp.inletSpeed, 1e-4), 0.0, 1.6);
-    var ramp = mix(vec3<f32>(0.012, 0.026, 0.05), vec3<f32>(0.06, 0.24, 0.36), smoothstep(0.0, 0.9, norm));
-    ramp = mix(ramp, vec3<f32>(0.55, 0.86, 0.98), smoothstep(0.9, 1.6, norm));
-    color = mix(color, ramp, 0.24 + 0.46 * clamp(norm, 0.0, 1.0));
-    color = mix(color, SMOKE, smoke * 0.24);
-    if (vel.x < -0.0015) {
-      let bleed = clamp(-vel.x / (0.5 * max(vp.inletSpeed, 1e-4)), 0.0, 1.0);
-      color = mix(color, vec3<f32>(0.82, 0.18, 0.38), 0.10 + 0.32 * bleed);
+  if (inTunnel) {
+    if (vp.viewMode == 0u) {
+      let left = sampleMacroSmooth(gClamped - vec2<f32>(1.0, 0.0)).yz;
+      let right = sampleMacroSmooth(gClamped + vec2<f32>(1.0, 0.0)).yz;
+      let bottom = sampleMacroSmooth(gClamped - vec2<f32>(0.0, 1.0)).yz;
+      let top = sampleMacroSmooth(gClamped + vec2<f32>(0.0, 1.0)).yz;
+      let omega = 0.5 * ((right.y - left.y) - (top.x - bottom.x));
+      let s = tanh(omega * 34.0);
+      let tint = select(CYAN, AMBER, s > 0.0);
+      color += tint * abs(s) * 0.5;
+      let glow = smoke * (0.6 + 1.0 * smoke);
+      color = mix(color, SMOKE, clamp(glow, 0.0, 0.95));
+    } else if (vp.viewMode == 1u) {
+      let vel = sampleMacroSmooth(gClamped).yz;
+      let spd = length(vel);
+      let norm = clamp(spd / max(1.25 * vp.inletSpeed, 1e-4), 0.0, 1.6);
+      var ramp = mix(vec3<f32>(0.012, 0.026, 0.05), vec3<f32>(0.06, 0.24, 0.36), smoothstep(0.0, 0.9, norm));
+      ramp = mix(ramp, vec3<f32>(0.55, 0.86, 0.98), smoothstep(0.9, 1.6, norm));
+      color = mix(color, ramp, 0.24 + 0.46 * clamp(norm, 0.0, 1.0));
+      color = mix(color, SMOKE, smoke * 0.24);
+      if (vel.x < -0.0015) {
+        let bleed = clamp(-vel.x / (0.5 * max(vp.inletSpeed, 1e-4)), 0.0, 1.0);
+        color = mix(color, vec3<f32>(0.82, 0.18, 0.38), 0.10 + 0.32 * bleed);
+      }
+    } else {
+      let rx = max(0, i32(vp.width) - 24);
+      let ryBot = min(i32(vp.height) - 1, 10);
+      let ryTop = max(0, i32(vp.height) - 11);
+      let rhoRef = 0.5 * (macroBuf[cellIdx(vec2<i32>(rx, ryBot))].x + macroBuf[cellIdx(vec2<i32>(rx, ryTop))].x);
+      let rho = sampleMacroSmooth(gClamped).x;
+      let qDyn = max(0.5 * vp.inletSpeed * vp.inletSpeed, 1e-5);
+      let cp = ((rho - rhoRef) / 3.0) / qDyn;
+      let s = tanh(cp * 0.65);
+      let neutral = vec3<f32>(0.035, 0.06, 0.11);
+      color = select(
+        mix(neutral, vec3<f32>(0.16, 0.72, 0.98), clamp(-s, 0.0, 1.0)),
+        mix(neutral, vec3<f32>(0.98, 0.44, 0.20), clamp(s, 0.0, 1.0)),
+        s >= 0.0
+      );
+      let contourVal = cp * 2.0;
+      let isoDist = abs(fract(contourVal - 0.5) - 0.5) / max(fwidth(contourVal), 1e-4);
+      color += vec3<f32>(0.12, 0.16, 0.22) * (1.0 - min(isoDist, 1.0)) * 0.6;
+      color = mix(color, SMOKE, smoke * 0.22);
     }
-  } else {
-    let rx = max(0, i32(vp.width) - 24);
-    let ryBot = min(i32(vp.height) - 1, 10);
-    let ryTop = max(0, i32(vp.height) - 11);
-    let rhoRef = 0.5 * (macroBuf[cellIdx(vec2<i32>(rx, ryBot))].x + macroBuf[cellIdx(vec2<i32>(rx, ryTop))].x);
-    let rho = sampleMacroSmooth(g).x;
-    let qDyn = max(0.5 * vp.inletSpeed * vp.inletSpeed, 1e-5);
-    let cp = ((rho - rhoRef) / 3.0) / qDyn;
-    let s = tanh(cp * 0.65);
-    let neutral = vec3<f32>(0.035, 0.06, 0.11);
-    color = select(
-      mix(neutral, vec3<f32>(0.16, 0.72, 0.98), clamp(-s, 0.0, 1.0)),
-      mix(neutral, vec3<f32>(0.98, 0.44, 0.20), clamp(s, 0.0, 1.0)),
-      s >= 0.0
-    );
-    let contourVal = cp * 2.0;
-    let isoDist = abs(fract(contourVal - 0.5) - 0.5) / max(fwidth(contourVal), 1e-4);
-    color += vec3<f32>(0.12, 0.16, 0.22) * (1.0 - min(isoDist, 1.0)) * 0.6;
-    color = mix(color, SMOKE, smoke * 0.22);
-  }
 
-  let bodyMix = smoothstep(0.34, 0.48, coverage);
-  if (bodyMix > 0.0) {
-    let hatch = 0.5 + 0.5 * sin((g.x + g.y) * 0.85);
-    let body = vec3<f32>(0.09, 0.13, 0.19) + hatch * 0.018 + smoke * 0.03;
-    let rim = smoothstep(0.45, 0.55, coverage) * (1.0 - smoothstep(0.60, 0.75, coverage));
-    color = mix(color, body, bodyMix);
-    color = mix(color, mix(CYAN, vec3<f32>(0.35, 0.85, 1.0), 0.3), rim * 0.9);
-  }
+    let bodyMix = smoothstep(0.34, 0.48, coverage);
+    if (bodyMix > 0.0) {
+      let hatch = 0.5 + 0.5 * sin((gClamped.x + gClamped.y) * 0.85);
+      let body = vec3<f32>(0.09, 0.13, 0.19) + hatch * 0.018 + smoke * 0.03;
+      let rim = smoothstep(0.45, 0.55, coverage) * (1.0 - smoothstep(0.60, 0.75, coverage));
+      color = mix(color, body, bodyMix);
+      color = mix(color, mix(CYAN, vec3<f32>(0.35, 0.85, 1.0), 0.3), rim * 0.9);
+    }
 
-  let ghostCov = sampleMaskCoverage(g, 8u);
-  if (ghostCov > 0.001) {
-    let band = 1.0 - smoothstep(0.04, 0.18, abs(ghostCov - 0.5));
-    let dash = select(0.0, 1.0, fract((g.x - g.y) * 0.16) >= 0.5);
-    let ghost = band * dash;
-    if (ghost > 0.0) {
-      color = mix(color, GOLD, ghost * (0.62 + 0.1 * bodyMix));
+    let ghostCov = sampleMaskCoverage(gClamped, 8u);
+    if (ghostCov > 0.001) {
+      let band = 1.0 - smoothstep(0.04, 0.18, abs(ghostCov - 0.5));
+      let dash = select(0.0, 1.0, fract((gClamped.x - gClamped.y) * 0.16) >= 0.5);
+      let ghost = band * dash;
+      if (ghost > 0.0) {
+        color = mix(color, GOLD, ghost * (0.62 + 0.1 * bodyMix));
+      }
     }
   }
 
-  let uv = g / vec2<f32>(f32(vp.width), f32(vp.height));
-  let d = uv - vec2<f32>(0.5);
-  color *= 1.0 - 0.35 * dot(d, d);
+  let d = bgUv - vec2<f32>(0.5);
+  color *= 1.0 - 0.3 * dot(d, d);
   return vec4<f32>(color, 1.0);
 }
 `;

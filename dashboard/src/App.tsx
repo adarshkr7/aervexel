@@ -401,7 +401,7 @@ export default function App() {
   const [gridId, setGridId] = useState<GridPresetId>(URL_OPTIONS.grid);
   const [viewMode, setViewMode] = useState<ViewMode>(URL_OPTIONS.view);
   const [paused, setPaused] = useState(false);
-  const [gridVisible, setGridVisible] = useState(false);
+  const [gridVisible, setGridVisible] = useState(true);
   const [brush, setBrush] = useState(5);
 
   const [snapFrozen, setSnapFrozen] = useState(false);
@@ -1234,11 +1234,17 @@ export default function App() {
       if (rect.width <= 0 || rect.height <= 0) return null;
       const nx = (clientX - rect.left) / rect.width;
       const ny = (clientY - rect.top) / rect.height;
-      if (nx < 0 || nx > 1 || ny < 0 || ny > 1) return null;
       const grid = engine.getGrid();
+      const viewAspect = rect.width / rect.height;
+      const gridAspect = grid.width / grid.height;
+      const scaleX = viewAspect < gridAspect ? 1 : gridAspect / viewAspect;
+      const scaleY = viewAspect < gridAspect ? viewAspect / gridAspect : 1;
+      const tx = (nx - 0.5) / scaleX + 0.5;
+      const ty = (ny - 0.5) / scaleY + 0.5;
+      if (tx < 0 || tx > 1 || ty < 0 || ty > 1) return null;
       return {
-        gx: nx * (grid.width - 1),
-        gy: (1 - ny) * (grid.height - 1),
+        gx: tx * (grid.width - 1),
+        gy: (1 - ty) * (grid.height - 1),
       };
     },
     [],
@@ -2288,37 +2294,41 @@ export default function App() {
                 }}
               />
 
-              {/* Wake Rake vertical line + Surface Stagnation/Separation markers */}
-              {wakeRakeEnabled ? (
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-y-0 w-px border-l border-dashed border-[#3B82F6]/85 shadow-[0_0_8px_rgba(59,130,246,0.45)]"
-                  style={{ left: `${wakeRakeXNorm * 100}%` }}
-                >
-                  <span className="telemetry-num absolute right-1.5 top-10 rounded-md border border-white/70 bg-white/80 px-1.5 py-0.5 text-[9px] font-medium text-[var(--accent-cobalt)] backdrop-blur-xl shadow-sm">
-                    RAKE {snapshot?.wakeRake ? `x=${snapshot.wakeRake.xCell}` : `${Math.round(wakeRakeXNorm * 100)}%`}
-                  </span>
-                </div>
-              ) : null}
+              {/* Wake Rake vertical line + Surface Stagnation/Separation markers (matched to 2:1 tunnel channel) */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 m-auto aspect-[2/1] max-h-full max-w-full"
+              >
+                {wakeRakeEnabled ? (
+                  <div
+                    className="pointer-events-none absolute inset-y-0 w-px border-l border-dashed border-[#3B82F6]/85 shadow-[0_0_8px_rgba(59,130,246,0.45)]"
+                    style={{ left: `${wakeRakeXNorm * 100}%` }}
+                  >
+                    <span className="telemetry-num absolute right-1.5 top-10 rounded-md border border-white/70 bg-white/80 px-1.5 py-0.5 text-[9px] font-medium text-[var(--accent-cobalt)] backdrop-blur-xl shadow-sm">
+                      RAKE {snapshot?.wakeRake ? `x=${snapshot.wakeRake.xCell}` : `${Math.round(wakeRakeXNorm * 100)}%`}
+                    </span>
+                  </div>
+                ) : null}
 
-              {analysisTab === 'surface-cp' && snapshot && snapshot.surfaceFeatures.length > 0 ? (
-                <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-                  {snapshot.surfaceFeatures.map((feat, idx) => (
-                    <span
-                      key={`${feat.kind}-${idx}`}
-                      className={`absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[var(--text-primary)] ${
-                        feat.kind === 'stagnation'
-                          ? 'bg-[var(--status-warn)] shadow-[0_0_8px_rgba(245,158,11,0.9)]'
-                          : 'bg-[var(--status-danger)] shadow-[0_0_8px_rgba(239,68,68,0.9)]'
-                      }`}
-                      style={{
-                        left: `${(feat.gridX / Math.max(gridSpec.width - 1, 1)) * 100}%`,
-                        top: `${(1 - feat.gridY / Math.max(gridSpec.height - 1, 1)) * 100}%`,
-                      }}
-                    />
-                  ))}
-                </div>
-              ) : null}
+                {analysisTab === 'surface-cp' && snapshot && snapshot.surfaceFeatures.length > 0 ? (
+                  <div className="pointer-events-none absolute inset-0">
+                    {snapshot.surfaceFeatures.map((feat, idx) => (
+                      <span
+                        key={`${feat.kind}-${idx}`}
+                        className={`absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[var(--text-primary)] ${
+                          feat.kind === 'stagnation'
+                            ? 'bg-[var(--status-warn)] shadow-[0_0_8px_rgba(245,158,11,0.9)]'
+                            : 'bg-[var(--status-danger)] shadow-[0_0_8px_rgba(239,68,68,0.9)]'
+                        }`}
+                        style={{
+                          left: `${(feat.gridX / Math.max(gridSpec.width - 1, 1)) * 100}%`,
+                          top: `${(1 - feat.gridY / Math.max(gridSpec.height - 1, 1)) * 100}%`,
+                        }}
+                      />
+                    ))}
+                  </div>
+                ) : null}
+              </div>
 
               {/* Top-left subtle tunnel coordinate/border tag */}
               <div className="pointer-events-none absolute left-3 top-3 flex items-center gap-2">
