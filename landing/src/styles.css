@@ -302,14 +302,14 @@ a {
 
 .hero-content {
   position: relative;
-  display: grid;
-  grid-template-columns: 1.04fr 0.96fr;
-  gap: clamp(32px, 5vw, 72px);
-  align-items: center;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
 }
 
 .hero-copy-block {
-  max-width: 650px;
+  max-width: 760px;
 }
 
 .kicker,
