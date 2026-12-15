@@ -27,7 +27,7 @@ export function FlowOverlay({
   return (
     <div className="mt-2 flex w-full shrink-0 flex-wrap items-center justify-between gap-2">
       {/* Compact horizontal colorbar scale (matched to WebGL2/WebGPU shaders) */}
-      <div className="hidden items-center gap-2.5 rounded-lg border border-[var(--border-default)] bg-[var(--bg-panel)] px-2.5 py-1 sm:flex">
+      <div className="liquid-glass hidden items-center gap-2.5 rounded-xl px-3 py-1.5 sm:flex">
         <span className="font-mono text-[10px] font-medium text-[var(--text-secondary)]">
           {isVelocity ? (
             <>u / u<sub>0</sub></>
@@ -65,7 +65,7 @@ export function FlowOverlay({
       </div>
 
       {/* Live Tunnel Point Probe Readout */}
-      <div className="hidden items-center gap-2.5 rounded-lg border border-[var(--border-default)] bg-[var(--bg-panel)] px-2.5 py-1 font-mono text-[10px] text-[var(--text-secondary)] md:flex">
+      <div className="liquid-glass hidden items-center gap-2.5 rounded-xl px-3 py-1.5 font-mono text-[11px] text-[var(--text-secondary)] md:flex">
         {probe ? (
           probe.solid ? (
             <span className="telemetry-num">
@@ -117,7 +117,7 @@ export function FlowOverlay({
       </div>
 
       {/* Mobile-only compact 3-action strip */}
-      <div className="mx-auto flex items-center gap-1.5 rounded-xl border border-[var(--border-default)] bg-[var(--bg-panel)] p-1 sm:hidden">
+      <div className="liquid-glass mx-auto flex items-center gap-1.5 rounded-xl p-1 sm:hidden">
         <button
           type="button"
           onClick={onToggleSnap}

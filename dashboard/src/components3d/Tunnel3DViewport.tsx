@@ -272,7 +272,7 @@ export function Tunnel3DViewport({
       preserveDrawingBuffer: true,
     });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setClearColor(0x05070b, 1);
+    renderer.setClearColor(0x0b1f4d, 1);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.domElement.className = 'block h-full w-full outline-none';
     renderer.domElement.setAttribute('aria-label', 'Aervexel 3D CAD Wind Tunnel viewport');
@@ -701,7 +701,7 @@ export function Tunnel3DViewport({
       className={
         isFullscreen
           ? 'fixed inset-0 z-50 flex flex-col bg-[var(--bg-tunnel)]'
-          : 'relative min-h-0 flex-1 overflow-hidden rounded-2xl border border-white/75 bg-[var(--bg-tunnel)] shadow-[0_24px_70px_rgba(10,32,72,0.28)]'
+          : 'relative min-h-0 flex-1 overflow-hidden rounded-[22px] border border-white/80 bg-[var(--bg-tunnel)] ring-4 ring-white/35 shadow-[0_28px_72px_rgba(10,32,72,0.32)]'
       }
       onDragOver={handleDragOver}
       onDragLeave={() => setDraggingOver(false)}

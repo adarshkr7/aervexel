@@ -2251,7 +2251,7 @@ export default function App() {
               className={
                 isFullscreen
                   ? 'fixed inset-0 z-50 flex flex-col bg-[var(--bg-tunnel)]'
-                  : 'relative overflow-hidden rounded-2xl border border-white/75 bg-[var(--bg-tunnel)] shadow-[0_24px_70px_rgba(10,32,72,0.28)]'
+                  : 'relative overflow-hidden rounded-[22px] border border-white/80 bg-[var(--bg-tunnel)] ring-4 ring-white/35 shadow-[0_28px_72px_rgba(10,32,72,0.32),inset_0_1px_0_rgba(255,255,255,0.45)]'
               }
               style={
                 isFullscreen
