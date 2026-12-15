@@ -65,7 +65,7 @@ export function FlowOverlay({
       </div>
 
       {/* Live Tunnel Point Probe Readout */}
-      <div className="liquid-glass hidden items-center gap-2.5 rounded-xl px-3 py-1.5 font-mono text-[11px] text-[var(--text-secondary)] md:flex">
+      <div className="liquid-glass hidden min-w-[320px] items-center justify-center gap-2.5 rounded-xl px-3 py-1.5 font-mono text-[11px] text-[var(--text-secondary)] md:flex xl:min-w-[400px]">
         {probe ? (
           probe.solid ? (
             <span className="telemetry-num">

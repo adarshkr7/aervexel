@@ -276,18 +276,20 @@ export function TopBar({
       {/* Right: Status + Quick Controls + Docs + Mobile Results drawer */}
       <div className="flex shrink-0 items-center gap-1.5 lg:pr-4">
         <div className="hidden h-7 items-center gap-2 whitespace-nowrap rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 sm:flex">
-          <span className={`flex items-center gap-1.5 text-[11px] font-medium ${status.toneClass}`}>
-            <span className={`h-1.5 w-1.5 rounded-full ${status.dotClass}`} />
-            {status.label}
+          <span
+            className={`telemetry-num flex min-w-[144px] items-center gap-1.5 text-[11px] font-medium ${status.toneClass}`}
+          >
+            <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${status.dotClass}`} />
+            <span className="truncate">{status.label}</span>
           </span>
-          <span className="h-3 w-px bg-[var(--border-subtle)]" />
-          <span className="telemetry-num text-[11px] text-[var(--text-secondary)]">
+          <span className="h-3 w-px shrink-0 bg-[var(--border-subtle)]" />
+          <span className="telemetry-num inline-block w-[58px] text-right text-[11px] text-[var(--text-secondary)]">
             {fps !== null ? Math.round(fps) : '—'} FPS
           </span>
           {mcellsPerSec !== null ? (
             <>
-              <span className="hidden h-3 w-px bg-[var(--border-subtle)] 2xl:block" />
-              <span className="telemetry-num hidden text-[11px] text-[var(--accent-cobalt-hi)] 2xl:inline">
+              <span className="hidden h-3 w-px shrink-0 bg-[var(--border-subtle)] 2xl:block" />
+              <span className="telemetry-num hidden w-[78px] text-right text-[11px] text-[var(--accent-cobalt-hi)] 2xl:inline-block">
                 {mcellsPerSec.toFixed(1)} Mc/s
               </span>
             </>
@@ -344,8 +346,8 @@ export function TopBar({
               : 'border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]'
           }`}
         >
-          <Icon name={copiedLink ? 'check' : 'link'} className="h-3.5 w-3.5" />
-          <span className="hidden xl:inline">{copiedLink ? 'Copied' : 'Copy Link'}</span>
+          <Icon name={copiedLink ? 'check' : 'link'} className="h-3.5 w-3.5 shrink-0" />
+          <span className="hidden min-w-[66px] text-center xl:inline">{copiedLink ? 'Copied' : 'Copy Link'}</span>
         </button>
 
         <button
