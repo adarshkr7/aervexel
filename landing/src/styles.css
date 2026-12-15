@@ -262,13 +262,15 @@ a {
 
 .hero {
   position: relative;
-  min-height: 780px;
+  display: flex;
+  align-items: center;
+  min-height: clamp(640px, 86vh, 840px);
   background:
     radial-gradient(60% 55% at 74% 46%, rgba(46, 129, 194, 0.16) 0%, rgba(3, 11, 21, 0) 70%),
     var(--bg-hero);
   color: var(--text-primary);
   overflow: hidden;
-  padding: 152px 0 96px;
+  padding: 140px 0 112px;
 }
 
 .hero::before {
@@ -302,6 +304,7 @@ a {
 
 .hero-content {
   position: relative;
+  width: 100%;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -309,6 +312,7 @@ a {
 }
 
 .hero-copy-block {
+  width: 100%;
   max-width: 760px;
 }
 
@@ -361,7 +365,7 @@ a {
   font-weight: 800;
   line-height: 0.98;
   letter-spacing: -0.045em;
-  margin: 24px 0;
+  margin: 22px 0 20px;
 }
 
 .hero-title em {
@@ -373,7 +377,8 @@ a {
 }
 
 .hero-subcopy {
-  max-width: 520px;
+  max-width: 540px;
+  margin: 0;
   color: var(--text-body);
   font-size: 17px;
 }
@@ -382,11 +387,11 @@ a {
   display: flex;
   gap: 12px;
   flex-wrap: wrap;
-  margin-top: 30px;
+  margin-top: 28px;
 }
 
 .hero-note {
-  margin-top: 30px;
+  margin: 26px 0 0;
   color: var(--text-muted);
   font-size: 9px;
 }
