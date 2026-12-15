@@ -1,6 +1,6 @@
 import Lenis from 'lenis';
 import 'lenis/dist/lenis.css';
-import { initHeroStreamlines } from './streamlines';
+import { initHeroRippleScene } from './rippleHero';
 
 function initStickyHeader(): void {
   const header = document.querySelector<HTMLElement>('[data-site-header]');
@@ -235,7 +235,7 @@ function bootstrap(): void {
   initSmoothScroll();
   const heroCanvas = document.querySelector<HTMLCanvasElement>('[data-hero-canvas]');
   if (heroCanvas) {
-    initHeroStreamlines(heroCanvas);
+    initHeroRippleScene(heroCanvas);
   }
 
   initStickyHeader();

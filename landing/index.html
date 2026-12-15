@@ -26,19 +26,20 @@
     <a class="skip-link" href="#main-content">Skip to content</a>
 
     <header class="site-header" data-site-header>
-      <div class="container nav-inner">
+      <div class="nav-pill-bar">
         <a class="brand-link" href="#top">
           <img class="brand-logo" src="/logo.png" alt="" />
-          <span class="brand-wordmark">aervexel<span class="brand-period">.</span></span>
+          <span class="brand-wordmark">AERVEXEL</span>
         </a>
         <nav class="nav-dock" aria-label="Primary">
+          <a class="nav-pill is-active" href="#top" data-nav-pill aria-current="location">Home</a>
           <a class="nav-pill" href="#how-it-works" data-nav-pill>How it works</a>
           <a class="nav-pill" href="#product" data-nav-pill>Explore</a>
           <a class="nav-pill" href="#benchmarks" data-nav-pill>Validation</a>
           <a class="nav-pill" href="/docs/index.html">Docs</a>
         </nav>
         <div class="nav-actions">
-          <a class="btn btn-primary nav-cta" href="/dashboard/?scene=desk&feed=hostile">Launch demo ↗</a>
+          <a class="nav-cta-btn" href="/dashboard/?scene=desk&feed=hostile">Launch demo</a>
           <button
             type="button"
             class="nav-menu-btn"
@@ -71,25 +72,10 @@
     <main id="main-content">
       <section class="hero" id="top">
         <canvas class="hero-canvas" data-hero-canvas aria-hidden="true"></canvas>
-        <div class="hero-vignette"></div>
-        <div class="container hero-content">
-          <div class="hero-copy-block">
-            <h1 class="hero-title">
-              Your next idea,<br />
-              <em>put to the air.</em>
-            </h1>
-            <p class="hero-subcopy">
-              Turn a paper prototype into a live airflow experiment. Capture its shape, see the wake
-              form, and compare the forces—all in your browser.
-            </p>
-            <div class="hero-actions">
-              <a class="btn btn-primary" href="/dashboard/?scene=desk&feed=hostile">Try the live demo ↗</a>
-              <a class="btn btn-ghost" href="#how-it-works">See how it works ↓</a>
-            </div>
-            <p class="hero-note">NO INSTALL · CAMERA STAYS LOCAL · BUILT FOR QUICK ITERATION</p>
-          </div>
+        <div class="hero-overlay">
+          <h1 class="hero-wordmark">AERVEXEL</h1>
+          <a class="hero-scroll-cue" href="#how-it-works">SCROLL DOWN</a>
         </div>
-        <div class="hero-index">A BROWSER-NATIVE FLOW LAB <span>01 — 04</span></div>
       </section>
 
       <section class="proof-strip">
