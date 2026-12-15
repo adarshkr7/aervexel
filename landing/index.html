@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#071321" />
+    <meta name="theme-color" content="#dce4f0" />
     <meta
       name="description"
       content="Aervexel turns tabletop prototypes into live airflow experiments in your browser."
@@ -55,7 +55,7 @@
 
     <div class="mobile-sheet" id="mobile-nav-sheet" data-mobile-sheet hidden>
       <div class="mobile-sheet-top">
-        <span class="brand-wordmark">aervexel<span class="brand-period">.</span></span>
+        <span class="brand-wordmark">AERVEXEL</span>
         <button type="button" class="mobile-sheet-close" data-menu-close>Close</button>
       </div>
       <nav class="mobile-sheet-links" aria-label="Mobile">
@@ -65,7 +65,7 @@
         <a class="mobile-sheet-link" href="/docs/index.html">Documentation</a>
       </nav>
       <div class="mobile-sheet-actions">
-        <a class="btn btn-primary" href="/dashboard/?scene=desk&feed=hostile">Launch demo ↗</a>
+        <a class="btn-dark btn-full" href="/dashboard/?scene=desk&feed=hostile">→ Launch demo</a>
       </div>
     </div>
 
@@ -74,7 +74,57 @@
         <canvas class="hero-canvas" data-hero-canvas aria-hidden="true"></canvas>
         <div class="hero-overlay">
           <h1 class="hero-wordmark">AERVEXEL</h1>
-          <a class="hero-scroll-cue" href="#how-it-works">SCROLL DOWN</a>
+          <a class="hero-scroll-cue" href="#discover">SCROLL DOWN</a>
+        </div>
+      </section>
+
+      <section class="section powerhouse" id="discover">
+        <div class="container">
+          <div class="section-header-centered">
+            <h2 class="section-heading">Skip the lab queue, keep the useful physics</h2>
+            <p class="section-subcopy">
+              We give students, makers, and teams a fast way to capture physical prototypes, watch
+              the wake form, and compare revisions—all inside a browser tab.
+            </p>
+          </div>
+
+          <div class="dual-cards">
+            <article class="visual-card">
+              <img
+                class="visual-card-bg"
+                src="/card-ring-spheres.jpg"
+                alt=""
+                aria-hidden="true"
+                loading="lazy"
+              />
+              <div class="visual-card-content">
+                <h3>Vision Capture</h3>
+                <p>
+                  Extract clean contours from a live webcam, MP4 clip, or the built-in desk demo at
+                  15–20 Hz with confidence-aware smoothing and zero cloud uploads.
+                </p>
+                <a class="btn-dark" href="/dashboard/?scene=desk&feed=hostile">→ Discover</a>
+              </div>
+            </article>
+
+            <article class="visual-card">
+              <img
+                class="visual-card-bg"
+                src="/card-pedestal-sphere.jpg"
+                alt=""
+                aria-hidden="true"
+                loading="lazy"
+              />
+              <div class="visual-card-content">
+                <h3>Flow Solver</h3>
+                <p>
+                  Run a GPU-accelerated D2Q9 lattice-Boltzmann wind tunnel with smoke advection,
+                  signed vorticity, and relative A/B drag and lift telemetry.
+                </p>
+                <a class="btn-dark" href="/dashboard/">→ Discover</a>
+              </div>
+            </article>
+          </div>
         </div>
       </section>
 
@@ -87,58 +137,45 @@
         </div>
       </section>
 
-      <section class="section intro">
-        <div class="container intro-grid">
-          <p class="section-tag">A SMALLER LOOP FOR BIG IDEAS</p>
-          <h2 class="section-heading">
-            Skip the lab queue.<br />
-            <span>Keep the useful physics.</span>
-          </h2>
-          <p class="intro-copy">
-            Traditional CFD can make a quick shape change feel like a project. Aervexel gives
-            students, makers, and curious teams a fast way to see how a section moves air—and
-            whether a revision changes the wake.
-          </p>
-        </div>
-      </section>
-
-      <section class="section section-bordered" id="how-it-works">
+      <section class="section" id="how-it-works">
         <div class="container">
-          <div class="section-header">
+          <div class="section-header-centered">
             <p class="section-tag">THE WORKFLOW</p>
             <h2 class="section-heading">Make. Capture. Compare.</h2>
           </div>
           <div class="steps-strip">
-            <article class="step-cell">
+            <article class="glass-card step-cell">
               <span class="step-index">01 / FEED</span>
               <h3>Bring a shape</h3>
               <p>Use your webcam, a video clip, or the built-in desk demo.</p>
             </article>
-            <article class="step-cell">
+            <article class="glass-card step-cell">
               <span class="step-index">02 / CAPTURE</span>
               <h3>Find the contour</h3>
               <p>Extract a silhouette and trim the mask right on screen.</p>
             </article>
-            <article class="step-cell">
+            <article class="glass-card step-cell">
               <span class="step-index">03 / SIMULATE</span>
               <h3>Watch the wake</h3>
               <p>Run a browser-based 2D flow simulation and follow force readouts.</p>
             </article>
-            <article class="step-cell">
+            <article class="glass-card step-cell">
               <span class="step-index">04 / ITERATE</span>
               <h3>Compare versions</h3>
               <p>Pin a baseline, change the prototype, and compare relative results.</p>
             </article>
           </div>
-          <a class="btn btn-primary" href="/dashboard/?scene=desk&feed=hostile">Start with the desk demo ↗</a>
+          <div class="section-cta-center">
+            <a class="btn-dark" href="/dashboard/?scene=desk&feed=hostile">→ Start with the desk demo</a>
+          </div>
         </div>
       </section>
 
-      <section class="section section-bordered" id="product">
+      <section class="section" id="product">
         <div class="container product-grid">
           <div>
             <p class="section-tag">THE INSTRUMENT</p>
-            <h2 class="section-heading">A live view of what the air is doing.</h2>
+            <h2 class="section-heading left">A live view of what the air is doing.</h2>
             <p class="intro-copy">
               Flow field, tracked silhouette, and force telemetry in one workspace. Switch views to
               inspect the tunnel or bring the experiment back to your desk.
@@ -165,9 +202,9 @@
                 Flow tunnel
               </button>
             </div>
-            <a class="text-link" href="/dashboard/">Explore the dashboard ↗</a>
+            <a class="btn-dark" href="/dashboard/">→ Explore the dashboard</a>
           </div>
-          <figure class="showcase-frame">
+          <figure class="glass-card showcase-frame">
             <img
               class="showcase-shot"
               data-showcase-img
@@ -179,24 +216,24 @@
         </div>
       </section>
 
-      <section class="section section-bordered" id="benchmarks">
+      <section class="section" id="benchmarks">
         <div class="container">
-          <div class="section-header">
+          <div class="section-header-centered">
             <p class="section-tag">MEASURED, NOT MARKETED</p>
             <h2 class="section-heading">Show your working.</h2>
           </div>
           <div class="benchmarks-strip">
-            <article class="stat-cell">
+            <article class="glass-card stat-cell">
               <b class="stat-value">0.2122</b>
               <p class="stat-desc">Strouhal at Re 158.4 in the cylinder validation case.</p>
               <span class="stat-meta">384 × 192 lattice · D = 32</span>
             </article>
-            <article class="stat-cell">
+            <article class="glass-card stat-cell">
               <b class="stat-value">−73…80%</b>
               <p class="stat-desc">Mask jitter versus raw segmentation on a frozen subject.</p>
               <span class="stat-meta">Vision pipeline · hostile feed</span>
             </article>
-            <article class="stat-cell">
+            <article class="glass-card stat-cell">
               <b class="stat-value">0</b>
               <p class="stat-desc">Border cells uploaded in normal-mode runs.</p>
               <span class="stat-meta">Safe-zone crop · largest component</span>
@@ -206,36 +243,25 @@
             Aervexel models a 2D extruded section for wake dynamics and relative A/B comparisons.
             It does not produce 3D aircraft polars.
           </p>
-          <a
-            class="text-link"
-            href="https://github.com/aervexel-cfd/aervexel/blob/main/docs/BENCHMARKS.md"
-          >
-            Read validation notes ↗
-          </a>
+          <div class="section-cta-center">
+            <a
+              class="text-link"
+              href="https://github.com/adarshkr7/aervexel/blob/main/docs/BENCHMARKS.md"
+            >
+              Read validation notes ↗
+            </a>
+          </div>
         </div>
       </section>
 
-      <section class="section section-bordered">
-        <div class="container audience-row">
-          <p class="section-tag">MADE FOR THE CURIOUS</p>
-          <h2 class="section-heading">
-            Classrooms. Workbenches.<br />
-            Late-night prototypes.
-          </h2>
-          <p class="intro-copy">
-            A quick visual instrument for learning, experimenting, and deciding what to build next.
-          </p>
-        </div>
-      </section>
-
-      <section class="section section-bordered" id="faq">
+      <section class="section" id="faq">
         <div class="container faq-layout">
           <div class="faq-left">
             <p class="section-tag">GOOD TO KNOW</p>
-            <h2 class="section-heading">A few quick answers.</h2>
+            <h2 class="section-heading left">A few quick answers.</h2>
           </div>
           <div class="faq-list">
-            <div class="faq-item">
+            <div class="glass-card faq-item">
               <button
                 type="button"
                 class="faq-trigger"
@@ -249,7 +275,7 @@
                 <p>No. Segmentation, masking, and simulation run locally in your browser tab.</p>
               </div>
             </div>
-            <div class="faq-item">
+            <div class="glass-card faq-item">
               <button
                 type="button"
                 class="faq-trigger"
@@ -263,7 +289,7 @@
                 <p>No. It is a 2D extruded-section instrument for wake dynamics and relative comparisons.</p>
               </div>
             </div>
-            <div class="faq-item">
+            <div class="glass-card faq-item">
               <button
                 type="button"
                 class="faq-trigger"
@@ -282,13 +308,12 @@
       </section>
 
       <section class="closing-band">
-        <div class="container closing-inner">
-          <p class="section-tag">YOUR NEXT ITERATION STARTS HERE</p>
-          <h2 class="closing-title">
-            Put your idea<br />
-            in the airflow.
-          </h2>
-          <a class="btn btn-primary" href="/dashboard/?scene=desk&feed=hostile">Launch the live demo ↗</a>
+        <div class="container">
+          <div class="glass-card closing-card">
+            <p class="section-tag">YOUR NEXT ITERATION STARTS HERE</p>
+            <h2 class="section-heading">Put your idea in the airflow.</h2>
+            <a class="btn-dark" href="/dashboard/?scene=desk&feed=hostile">→ Launch the live demo</a>
+          </div>
         </div>
       </section>
     </main>
@@ -297,7 +322,7 @@
       <div class="container footer-top">
         <a class="brand-link" href="#top">
           <img class="brand-logo" src="/logo.png" alt="" />
-          <span class="brand-wordmark">aervexel<span class="brand-period">.</span></span>
+          <span class="brand-wordmark">AERVEXEL</span>
         </a>
         <nav class="footer-nav" aria-label="Footer">
           <a href="#how-it-works">Workflow</a>
