@@ -74,12 +74,12 @@ void main() {
   vec4 mask = texture(uDisplayMaskTex, maskUv);
   float coverage = clamp(mask.r, 0.0, 1.0);
 
-  vec2 uv = gl_FragCoord.xy / max(uResolution, vec2(1.0));
-  vec2 centered = uv - 0.5;
+  vec2 bgUv = gl_FragCoord.xy / max(uResolution, vec2(1.0));
+  vec2 centered = bgUv - 0.5;
   float radialGlow = exp(-dot(centered * vec2(1.1, 1.45), centered * vec2(1.1, 1.45)) * 2.2);
   vec3 color = mix(vec3(0.032, 0.088, 0.24), vec3(0.075, 0.23, 0.54), radialGlow);
   // Subtle diagonal liquid-glass sheen across the sapphire tunnel canvas
-  float sheen = smoothstep(-0.35, 0.55, uv.x * 0.65 + uv.y * 0.35);
+  float sheen = smoothstep(-0.35, 0.55, bgUv.x * 0.65 + bgUv.y * 0.35);
   color += vec3(0.015, 0.055, 0.14) * sheen;
 
   // Cell-aligned lattice hairlines, kept one device pixel wide at any zoom.

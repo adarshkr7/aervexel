@@ -499,15 +499,15 @@ fn fsMain(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
   );
   let smoke = clamp(sampleDyeSmooth(g), 0.0, 1.0);
   let coverage = clamp(sampleMaskCoverage(g, 1u), 0.0, 1.0);
-  let uv = vec2<f32>(
+  let bgUv = vec2<f32>(
     pos.x / max(vp.resX, 1.0),
     1.0 - pos.y / max(vp.resY, 1.0)
   );
-  let centered = uv - vec2<f32>(0.5, 0.5);
+  let centered = bgUv - vec2<f32>(0.5, 0.5);
   let scaled = centered * vec2<f32>(1.1, 1.45);
   let radialGlow = exp(-dot(scaled, scaled) * 2.2);
   var color = mix(vec3<f32>(0.032, 0.088, 0.24), vec3<f32>(0.075, 0.23, 0.54), radialGlow);
-  let sheen = smoothstep(-0.35, 0.55, uv.x * 0.65 + uv.y * 0.35);
+  let sheen = smoothstep(-0.35, 0.55, bgUv.x * 0.65 + bgUv.y * 0.35);
   color += vec3<f32>(0.015, 0.055, 0.14) * sheen;
 
   if (vp.showGrid != 0u) {
