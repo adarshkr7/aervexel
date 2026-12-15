@@ -3,9 +3,9 @@ precision highp float;
 precision highp int;
 
 // Fused D2Q9 pass:
-//   pull-stream + free-slip + halfway bounce-back + Zou-He inlet +
-//   zero-gradient outlet + 16-cell sponge + BGK/wall-safe Smagorinsky +
-//   pressure-offset Ladd momentum exchange.
+//   pull-stream + free-slip + halfway bounce-back / Bouzidi curved IBB + Zou-He inlet +
+//   Zou-He fixed-density pressure outlet + 16-cell sponge + MRT / BGK +
+//   wall-safe Smagorinsky + pressure-offset Ladd momentum exchange.
 //
 // Outputs (MRT):
 //   location 0 → Tex0 = (f0, f1, f2, f3)

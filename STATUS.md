@@ -40,9 +40,9 @@ Day 3 Test 3 (real users).
 | Area | State | Notes |
 | :--- | :--- | :--- |
 | WebGL2 boot + capability guard | **Done** | RGBA32F 4-attachment MRT, float capability probe, readable failure screen |
-| D2Q9 solver core | **Done** | 3+1 MRT ping-pong, Zou–He inlet, sponge outlet, bounce-back, Smagorinsky, refill |
+| D2Q9 solver core | **Done** | 3+1 MRT ping-pong, Zou–He inlet &amp; pressure outlet, sponge, Curved IBB / halfway BB, Smagorinsky, refill |
 | Smoke / vorticity / wake views | **Done** | Manual 4-tap dye advection, 7-nozzle rake, signed curl, reverse-flow tint |
-| Adaptive substeps | **Done** | Down-only 8 → 6 → 4 → 3 governor; `?sub=` pins it |
+| Adaptive substeps | **Done** | Adaptive `[8, 10, 12, 14]` governor (2D) &amp; `[4, 6, 8, 10, 12]` (3D); `?sub=` pins it |
 | Desk vision pipeline | **Done** | Empty-desk diff, silhouette + Otsu, EMA/hysteresis, morphology, safe-zone contour |
 | Optional WebGPU compute backend | **Done** | SoA D2Q9 in WGSL with the same telemetry/vision contract; vision scenes stay on WebGL2 because camera compositing lives in the GL path |
 | 3D workbench (D3Q19) | **Done** | Separate `mode=3d` workspace on WebGPU compute: CAD preset/import, voxelizer, cut planes, streamlines, Q-criterion, force/moment telemetry, pitch/yaw sweeps |

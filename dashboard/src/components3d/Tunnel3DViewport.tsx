@@ -459,6 +459,25 @@ export function Tunnel3DViewport({
       controls.dispose();
       cadGeom.dispose();
       cadMat.dispose();
+      bboxHelper.geometry.dispose();
+      (bboxHelper.material as THREE.Material).dispose();
+      tunnelWire.geometry.dispose();
+      (tunnelWire.material as THREE.Material).dispose();
+      floorGrid.geometry.dispose();
+      const fgMats = Array.isArray(floorGrid.material) ? floorGrid.material : [floorGrid.material];
+      fgMats.forEach((m) => m.dispose());
+      windArrows.traverse((obj) => {
+        if ((obj as THREE.Mesh).geometry) (obj as THREE.Mesh).geometry.dispose();
+        const mat = (obj as THREE.Mesh).material;
+        if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
+        else if (mat) mat.dispose();
+      });
+      sliceMeshXY.geometry.dispose();
+      sliceMeshXY.material.dispose();
+      sliceMeshXZ.geometry.dispose();
+      sliceMeshXZ.material.dispose();
+      sliceMeshYZ.geometry.dispose();
+      sliceMeshYZ.material.dispose();
       spriteTex.dispose();
       streamGeom.dispose();
       streamMat.dispose();
@@ -503,7 +522,19 @@ export function Tunnel3DViewport({
 
     setCameraPreset('iso');
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [grid.nx, grid.ny, grid.nz, groundMode]);
+  }, [grid.nx, grid.ny, grid.nz]);
+
+  useEffect(() => {
+    const objs = sceneObjsRef.current;
+    if (!objs) return;
+    const floorMats = objs.floorGrid.material as THREE.Material | THREE.Material[];
+    const color = groundMode === 'moving-ground' ? 0x3b82f6 : 0x26344d;
+    if (Array.isArray(floorMats)) {
+      floorMats.forEach((m) => (m as THREE.LineBasicMaterial).color.setHex(color));
+    } else {
+      (floorMats as THREE.LineBasicMaterial).color.setHex(color);
+    }
+  }, [groundMode]);
 
   // Update transformed CAD geometry + Surface C_p vertex colors
   useEffect(() => {

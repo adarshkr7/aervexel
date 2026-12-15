@@ -21,8 +21,18 @@ export function CustomSelect<T extends string>({
   readonly leadingIcon?: IconName;
 }) {
   const [open, setOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const activeIndexRef = useRef(0);
   const rootRef = useRef<HTMLDivElement | null>(null);
-  const selected = options.find((opt) => opt.value === value) ?? options[0];
+  const selectedIndex = Math.max(0, options.findIndex((opt) => opt.value === value));
+  const selected = options[selectedIndex];
+
+  useEffect(() => {
+    if (open) {
+      activeIndexRef.current = selectedIndex;
+      setActiveIndex(selectedIndex);
+    }
+  }, [open, selectedIndex]);
 
   useEffect(() => {
     if (!open) return;
@@ -32,7 +42,31 @@ export function CustomSelect<T extends string>({
       }
     };
     const onKeyDown = (event: KeyboardEvent) => {
+      const len = Math.max(options.length, 1);
       if (event.key === 'Escape') {
+        setOpen(false);
+      } else if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        const next = (activeIndexRef.current + 1) % len;
+        activeIndexRef.current = next;
+        setActiveIndex(next);
+      } else if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        const next = (activeIndexRef.current - 1 + len) % len;
+        activeIndexRef.current = next;
+        setActiveIndex(next);
+      } else if (event.key === 'Home') {
+        event.preventDefault();
+        activeIndexRef.current = 0;
+        setActiveIndex(0);
+      } else if (event.key === 'End') {
+        event.preventDefault();
+        const last = Math.max(0, options.length - 1);
+        activeIndexRef.current = last;
+        setActiveIndex(last);
+      } else if (event.key === 'Enter' && options[activeIndexRef.current]) {
+        event.preventDefault();
+        onChange(options[activeIndexRef.current].value);
         setOpen(false);
       }
     };
@@ -42,7 +76,7 @@ export function CustomSelect<T extends string>({
       window.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [open]);
+  }, [onChange, open, options]);
 
   return (
     <div ref={rootRef} className={`relative ${open ? 'z-40' : ''}`}>
@@ -78,14 +112,19 @@ export function CustomSelect<T extends string>({
           aria-label={ariaLabel}
           className="panel-scroll absolute left-0 right-0 top-[calc(100%+6px)] z-50 max-h-64 overflow-y-auto rounded-2xl border border-white/85 bg-white/90 p-1.5 shadow-[0_22px_54px_rgba(10,32,72,0.22),inset_0_1px_0_rgba(255,255,255,1)] backdrop-blur-2xl"
         >
-          {options.map((option) => {
+          {options.map((option, idx) => {
             const isSelected = option.value === value;
+            const isFocused = idx === activeIndex;
             return (
               <button
                 key={option.value}
                 type="button"
                 role="option"
                 aria-selected={isSelected}
+                onMouseEnter={() => {
+                  activeIndexRef.current = idx;
+                  setActiveIndex(idx);
+                }}
                 onClick={() => {
                   onChange(option.value);
                   setOpen(false);
@@ -93,7 +132,9 @@ export function CustomSelect<T extends string>({
                 className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left transition-colors duration-150 ${
                   isSelected
                     ? 'bg-[#007AFF] text-white shadow-[0_2px_8px_rgba(0,122,255,0.32)]'
-                    : 'text-[var(--text-primary)] hover:bg-[rgba(0,122,255,0.1)]'
+                    : isFocused
+                      ? 'bg-[rgba(0,122,255,0.12)] text-[var(--text-primary)]'
+                      : 'text-[var(--text-primary)] hover:bg-[rgba(0,122,255,0.1)]'
                 }`}
               >
                 <span className="min-w-0">

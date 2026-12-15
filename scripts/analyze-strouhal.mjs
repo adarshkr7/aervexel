@@ -46,12 +46,15 @@ if (!meta || !Array.isArray(samples) || samples.length < 8) {
   process.exit(1);
 }
 
-const deltaSteps = meta.sampleIntervalSteps;
 const u0 = meta.inletSpeed;
 const D = meta.diameterCells;
 const nu0 = meta.nu0;
+if (!(u0 > 0) || !(D > 0) || !(nu0 > 0)) {
+  console.error(`invalid flow metadata: u0=${u0}, D=${D}, nu0=${nu0}`);
+  process.exit(1);
+}
 const Re = (u0 * D) / nu0;
-const stRoshko = 0.212 - 4.5 / Re;
+const stRoshko = 0.212 * (1 - 21.2 / Re);
 
 const windowed = samples.filter((s) => s.steps >= startStep && s.steps <= endStep);
 if (windowed.length < 8) {
@@ -59,9 +62,48 @@ if (windowed.length < 8) {
   process.exit(1);
 }
 
-const N = windowed.length;
-const t = windowed.map((s) => s.steps);
-const x = windowed.map((s) => s.fy);
+// Derive actual median step cadence from the windowed trace and resample uniformly if irregular.
+const diffs = [];
+for (let i = 1; i < windowed.length; i += 1) {
+  const d = windowed[i].steps - windowed[i - 1].steps;
+  if (d > 0) diffs.push(d);
+}
+diffs.sort((a, b) => a - b);
+const deltaSteps = diffs.length > 0 ? diffs[Math.floor(diffs.length / 2)] : meta.sampleIntervalSteps;
+if (!(deltaSteps > 0)) {
+  console.error('unable to determine positive step sampling interval');
+  process.exit(1);
+}
+const hasIrregularSpacing = diffs.length > 0 && diffs.some((d) => Math.abs(d - deltaSteps) > 0.5);
+
+let uniformSteps;
+let x;
+if (hasIrregularSpacing) {
+  const step0 = windowed[0].steps;
+  const stepLast = windowed[windowed.length - 1].steps;
+  const count = Math.max(8, Math.floor((stepLast - step0) / deltaSteps) + 1);
+  uniformSteps = new Array(count);
+  x = new Array(count);
+  let srcIdx = 0;
+  for (let i = 0; i < count; i += 1) {
+    const sTarget = step0 + i * deltaSteps;
+    while (srcIdx + 1 < windowed.length - 1 && windowed[srcIdx + 1].steps < sTarget) {
+      srcIdx += 1;
+    }
+    const a = windowed[srcIdx];
+    const b = windowed[Math.min(srcIdx + 1, windowed.length - 1)];
+    const span = b.steps - a.steps;
+    const alpha = span > 0 ? Math.max(0, Math.min(1, (sTarget - a.steps) / span)) : 0;
+    uniformSteps[i] = sTarget;
+    x[i] = a.fy + alpha * (b.fy - a.fy);
+  }
+} else {
+  uniformSteps = windowed.map((s) => s.steps);
+  x = windowed.map((s) => s.fy);
+}
+
+const N = x.length;
+const t = uniformSteps;
 const firstStep = t[0];
 const lastStep = t[N - 1];
 
@@ -158,13 +200,16 @@ for (let k = kMin; k <= kMax; k += 1) {
   if (magnitude[k] > magnitude[peakBin]) peakBin = k;
 }
 
-// Parabolic interpolation in log-magnitude (standard sub-bin estimator).
-const m0 = Math.log(Math.max(magnitude[peakBin - 1], 1e-30));
-const m1 = Math.log(Math.max(magnitude[peakBin], 1e-30));
-const m2 = Math.log(Math.max(magnitude[peakBin + 1], 1e-30));
-const denom = m0 - 2 * m1 + m2;
-let delta = denom !== 0 ? (0.5 * (m0 - m2)) / denom : 0;
-if (!Number.isFinite(delta) || Math.abs(delta) > 0.5) delta = 0;
+// Parabolic interpolation in log-magnitude when peak has valid in-band neighbors.
+let delta = 0;
+if (peakBin > kMin && peakBin < kMax) {
+  const m0 = Math.log(Math.max(magnitude[peakBin - 1], 1e-30));
+  const m1 = Math.log(Math.max(magnitude[peakBin], 1e-30));
+  const m2 = Math.log(Math.max(magnitude[peakBin + 1], 1e-30));
+  const denom = m0 - 2 * m1 + m2;
+  const rawDelta = denom !== 0 ? (0.5 * (m0 - m2)) / denom : 0;
+  if (Number.isFinite(rawDelta) && Math.abs(rawDelta) <= 0.5) delta = rawDelta;
+}
 const peakFreq = (peakBin + delta) * freqPerBin;
 const peakSt = (peakFreq * D) / u0;
 

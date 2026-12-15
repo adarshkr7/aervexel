@@ -7,8 +7,10 @@ function fromBufferGeometry(
   presetId: CadPreset3DId,
   geometry: THREE.BufferGeometry,
 ): CadMeshData {
+  if (!geometry.getAttribute('normal')) {
+    geometry.computeVertexNormals();
+  }
   const nonIndexed = geometry.index ? geometry.toNonIndexed() : geometry;
-  nonIndexed.computeVertexNormals();
   nonIndexed.computeBoundingBox();
 
   const posAttr = nonIndexed.getAttribute('position') as THREE.BufferAttribute;
@@ -40,9 +42,17 @@ function fromBufferGeometry(
     positions[i * 3 + 1] = y;
     positions[i * 3 + 2] = z;
 
-    normals[i * 3 + 0] = normAttr.getX(i);
-    normals[i * 3 + 1] = normAttr.getY(i);
-    normals[i * 3 + 2] = normAttr.getZ(i);
+    const nx = normAttr.getX(i);
+    const ny = normAttr.getY(i);
+    const nz = normAttr.getZ(i);
+    const nLen = Math.hypot(nx, ny, nz);
+    if (nLen > 1e-8 && Number.isFinite(nLen)) {
+      normals[i * 3 + 0] = nx / nLen;
+      normals[i * 3 + 1] = ny / nLen;
+      normals[i * 3 + 2] = nz / nLen;
+    } else {
+      normals[i * 3 + 1] = 1;
+    }
     indices[i] = i;
 
     if (x < minX) minX = x;

@@ -18,7 +18,8 @@ import react from '@vitejs/plugin-react';
  * Do NOT add a blanket `assetsInclude` glob for .glsl files: plain .glsl
  * imports would then resolve to asset URLs instead of shader source strings.
  *
- * WebGL2 only. There is no WebGPU/WGSL backend in this project, by design.
+ * Dual-backend compute architecture: 2D D2Q9 runs on WebGL2 MRT (RGBA32F) or
+ * WebGPU compute (WGSL); 3D D3Q19 runs on WebGPU compute with Three.js display.
  */
 export default defineConfig({
   plugins: [

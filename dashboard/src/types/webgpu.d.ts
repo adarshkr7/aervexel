@@ -45,6 +45,7 @@ declare global {
       has(feature: string): boolean;
     };
     readonly limits?: GPUAdapterLimits;
+    readonly lost?: Promise<{ readonly reason: string; readonly message: string }>;
     addEventListener?(type: string, listener: (ev: { readonly error?: { readonly message?: string } }) => void): void;
     removeEventListener?(type: string, listener: (ev: { readonly error?: { readonly message?: string } }) => void): void;
     createShaderModule(descriptor: { code: string; label?: string }): GPUShaderModule;

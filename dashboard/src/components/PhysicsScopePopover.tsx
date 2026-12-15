@@ -125,7 +125,7 @@ export function PhysicsScopePopover({
               2D extruded-section D2Q9 MRT + wall-safe Smagorinsky LES (
               <span className="telemetry-num">Re ≈ 150–900</span>,{' '}
               <span className="telemetry-num">τ<sub>0</sub> ≥ {PHYSICS.tauFloor.toFixed(3)}</span>,{' '}
-              <span className="telemetry-num">C<sub>s</sub> = 0.14</span>).
+              <span className="telemetry-num">C<sub>s</sub> = {PHYSICS.smagorinskyCs.toFixed(2)}</span>).
             </p>
             <p>
               Reports lowercase 2D section indices (
@@ -135,11 +135,14 @@ export function PhysicsScopePopover({
               <span className="font-mono text-[var(--text-primary)]">C<sub>L</sub>/C<sub>D</sub></span>.
             </p>
             <p>
-              Forces use pressure-offset Ladd momentum exchange via async double-buffered PBO +{' '}
-              <span className="font-mono">fenceSync</span>.{' '}
+              Forces use pressure-offset Ladd momentum exchange via async triple-buffered PBO +{' '}
+              <span className="font-mono">fenceSync</span> (or WebGPU compute staging).{' '}
               <span className="text-[var(--status-settled)]">Settled</span> unlocks at{' '}
-              <span className="telemetry-num text-[var(--text-primary)]">t* ≥ 2</span> with an
-              8-sample window;{' '}
+              <span className="telemetry-num text-[var(--text-primary)]">
+                t* ≥ {PHYSICS.steadyMinConvectiveTime}
+              </span>{' '}
+              steady ({PHYSICS.unsteadyMinConvectiveTime} shedding; averaging window starts at t* ≥{' '}
+              {PHYSICS.convectiveSettleTime});{' '}
               <span className="text-[var(--text-primary)]">Matched scale</span> allows{' '}
               <span className="telemetry-num text-[var(--text-primary)]">
                 |ΔBlockage| ≤ {PHYSICS.matchedScaleTolerancePct} pts

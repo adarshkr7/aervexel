@@ -32,11 +32,14 @@ import {
   DYE_STEP_WGSL,
   FORCE_REDUCE_WGSL,
   LBM_STEP_WGSL,
+  PARTICLE_RENDER_WGSL,
+  PARTICLE_STEP_WGSL,
 } from './shaders/webgpuLbm.wgsl';
 import type { ISolverBackend, WebGpuSupportInfo } from './SolverBackend';
 import { evaluateTelemetryState, type SettledForceSample } from './telemetryState';
 
-const WEBGPU_SUBSTEP_LADDER = [8, 10, 12, 16] as const;
+const WEBGPU_SUBSTEP_LADDER = [8, 10, 12, 14] as const;
+const PARTICLE_COUNT = 4096;
 
 export interface WebGpuEngineOptions {
   readonly canvas: HTMLCanvasElement;
@@ -44,11 +47,23 @@ export interface WebGpuEngineOptions {
   readonly lesMode?: LesMode;
   readonly fixedSubsteps?: number | null;
   readonly onTelemetry?: (snapshot: EngineSnapshot) => void;
+  readonly onDeviceLost?: (reason: string) => void;
+}
+
+interface ForceSubmitMeta {
+  readonly inletSpeed: number;
+  readonly frontalHeight: number;
+  readonly chordLength: number;
+  readonly areaPx: number;
+  readonly settleSteps: number;
 }
 
 interface ForceStagingSlot {
   readonly buffer: GPUBuffer;
   state: 'free' | 'mapping' | 'ready';
+  gen: number;
+  seq: number;
+  meta: ForceSubmitMeta | null;
   steps: number;
   fx: number;
   fy: number;
@@ -123,12 +138,15 @@ interface GpuSimBuffers {
   readonly reduceFinalBuf: GPUBuffer;
   readonly dyeA: GPUBuffer;
   readonly dyeB: GPUBuffer;
+  readonly particleBuf: GPUBuffer;
   readonly macroStaging: GPUBuffer;
   readonly stepParams: GPUBuffer;
   readonly reduceParams0: GPUBuffer;
   readonly reduceParams1: GPUBuffer;
   readonly dyeParams: GPUBuffer;
   readonly displayParams: GPUBuffer;
+  readonly particleParams: GPUBuffer;
+  readonly particleDisplayParams: GPUBuffer;
   readonly stepBgAtoB: GPUBindGroup;
   readonly stepBgBtoA: GPUBindGroup;
   readonly reduceBg0: GPUBindGroup;
@@ -137,6 +155,8 @@ interface GpuSimBuffers {
   readonly dyeBgBtoA: GPUBindGroup;
   readonly displayBgA: GPUBindGroup;
   readonly displayBgB: GPUBindGroup;
+  readonly particleStepBg: GPUBindGroup;
+  readonly particleRenderBg: GPUBindGroup;
   readonly stagingRing: readonly ForceStagingSlot[];
 }
 
@@ -153,11 +173,14 @@ export class WebGpuLbmBackend implements ISolverBackend {
   private readonly ctx: GPUCanvasContext;
   private readonly format: string;
   private readonly onTelemetry?: (snapshot: EngineSnapshot) => void;
+  private readonly onDeviceLost?: (reason: string) => void;
 
   private readonly stepPipeline: GPUComputePipeline;
   private readonly reducePipeline: GPUComputePipeline;
   private readonly dyePipeline: GPUComputePipeline;
+  private readonly particleStepPipeline: GPUComputePipeline;
   private readonly displayPipeline: GPURenderPipeline;
+  private readonly particleRenderPipeline: GPURenderPipeline;
 
   private grid: GridSize;
   private safe: SafeZone;
@@ -184,6 +207,9 @@ export class WebGpuLbmBackend implements ISolverBackend {
   private dyeReadIsA = true;
   private force = { fx: 0, fy: 0, nuTurbSum: 0, nuTurbMax: 0 };
   private resetGeneration = 0;
+  private forceGeneration = 0;
+  private forceSeq = 0;
+  private particleStepCounter = 0;
   private settledHistory: SettledForceSample[] = [];
   private recentForces: LiveForcePoint[] = [];
   private forceTrace: ForceTraceSample[] = [];
@@ -203,6 +229,7 @@ export class WebGpuLbmBackend implements ISolverBackend {
 
   private latestMacroCopy: Float32Array;
   private macroCopyState: 'idle' | 'mapping' = 'idle';
+  private macroCopyDirty = false;
   private lastMacroCopyAt = 0;
 
   private inletSpeed: number = PHYSICS.inletSpeed;
@@ -267,15 +294,31 @@ export class WebGpuLbmBackend implements ISolverBackend {
     this.format = format;
     this.grid = options.grid;
     this.onTelemetry = options.onTelemetry;
+    this.onDeviceLost = options.onDeviceLost;
     this.lesMode = options.lesMode ?? 'auto';
     this.fixedSubsteps = options.fixedSubsteps ?? null;
-    this.substeps = this.fixedSubsteps ?? 12;
+    this.substeps =
+      this.fixedSubsteps !== null ? Math.max(1, Math.min(20, Math.round(this.fixedSubsteps))) : 10;
     this.safe = safeZoneFor(options.grid);
 
     const stepMod = device.createShaderModule({ code: LBM_STEP_WGSL, label: 'lbmStep' });
     const redMod = device.createShaderModule({ code: FORCE_REDUCE_WGSL, label: 'forceReduce' });
     const dyeMod = device.createShaderModule({ code: DYE_STEP_WGSL, label: 'dyeStep' });
     const dispMod = device.createShaderModule({ code: DISPLAY_RENDER_WGSL, label: 'displayRender' });
+    const partStepMod = device.createShaderModule({ code: PARTICLE_STEP_WGSL, label: 'particleStep' });
+    const partDispMod = device.createShaderModule({ code: PARTICLE_RENDER_WGSL, label: 'particleRender' });
+
+    void device.lost?.then((info) => {
+      if (this.destroyed || info.reason === 'destroyed') return;
+      this.destroyed = true;
+      if (this.rafHandle !== null) {
+        cancelAnimationFrame(this.rafHandle);
+        this.rafHandle = null;
+      }
+      const message = info.message || `WebGPU device lost (${info.reason})`;
+      console.warn('[Aervexel WebGPU 2D]', message);
+      this.onDeviceLost?.(message);
+    });
 
     const stepLayout = device.createBindGroupLayout({
       entries: [
@@ -306,6 +349,10 @@ export class WebGpuLbmBackend implements ISolverBackend {
       layout: 'auto',
       compute: { module: dyeMod, entryPoint: 'main' },
     });
+    this.particleStepPipeline = device.createComputePipeline({
+      layout: 'auto',
+      compute: { module: partStepMod, entryPoint: 'main' },
+    });
     this.displayPipeline = device.createRenderPipeline({
       layout: 'auto',
       vertex: { module: dispMod, entryPoint: 'vsMain' },
@@ -313,6 +360,24 @@ export class WebGpuLbmBackend implements ISolverBackend {
         module: dispMod,
         entryPoint: 'fsMain',
         targets: [{ format }],
+      },
+      primitive: { topology: 'triangle-list' },
+    });
+    this.particleRenderPipeline = device.createRenderPipeline({
+      layout: 'auto',
+      vertex: { module: partDispMod, entryPoint: 'vsMain' },
+      fragment: {
+        module: partDispMod,
+        entryPoint: 'fsMain',
+        targets: [
+          {
+            format,
+            blend: {
+              color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+              alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+            },
+          },
+        ],
       },
       primitive: { topology: 'triangle-list' },
     });
@@ -390,6 +455,10 @@ export class WebGpuLbmBackend implements ISolverBackend {
       size: vec2Bytes,
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
     });
+    const particleBuf = dev.createBuffer({
+      size: PARTICLE_COUNT * 16,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+    });
     const macroStaging = dev.createBuffer({
       size: vec4Bytes,
       usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST,
@@ -403,6 +472,8 @@ export class WebGpuLbmBackend implements ISolverBackend {
     const reduceParams1 = dev.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     const dyeParams = dev.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     const displayParams = dev.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    const particleParams = dev.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    const particleDisplayParams = dev.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
 
     const partialCount = Math.min(256, Math.ceil(cellCount / 128));
     dev.queue.writeBuffer(reduceParams0, 0, new Uint32Array([cellCount, 0, cellCount, 0]));
@@ -466,12 +537,32 @@ export class WebGpuLbmBackend implements ISolverBackend {
         ],
       });
 
+    const particleStepBg = dev.createBindGroup({
+      layout: this.particleStepPipeline.getBindGroupLayout(0),
+      entries: [
+        { binding: 0, resource: { buffer: particleParams } },
+        { binding: 1, resource: { buffer: particleBuf } },
+        { binding: 2, resource: { buffer: macroBuf } },
+        { binding: 3, resource: { buffer: maskBuf } },
+      ],
+    });
+    const particleRenderBg = dev.createBindGroup({
+      layout: this.particleRenderPipeline.getBindGroupLayout(0),
+      entries: [
+        { binding: 0, resource: { buffer: particleDisplayParams } },
+        { binding: 1, resource: { buffer: particleBuf } },
+      ],
+    });
+
     const stagingRing: ForceStagingSlot[] = [0, 1, 2].map(() => ({
       buffer: dev.createBuffer({
         size: 16,
         usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST,
       }),
       state: 'free',
+      gen: 0,
+      seq: 0,
+      meta: null,
       steps: 0,
       fx: 0,
       fy: 0,
@@ -493,12 +584,15 @@ export class WebGpuLbmBackend implements ISolverBackend {
       reduceFinalBuf,
       dyeA,
       dyeB,
+      particleBuf,
       macroStaging,
       stepParams,
       reduceParams0,
       reduceParams1,
       dyeParams,
       displayParams,
+      particleParams,
+      particleDisplayParams,
       stepBgAtoB: makeStepBg(fA, fB),
       stepBgBtoA: makeStepBg(fB, fA),
       reduceBg0,
@@ -507,6 +601,8 @@ export class WebGpuLbmBackend implements ISolverBackend {
       dyeBgBtoA: makeDyeBg(dyeB, dyeA),
       displayBgA: makeDispBg(dyeA),
       displayBgB: makeDispBg(dyeB),
+      particleStepBg,
+      particleRenderBg,
       stagingRing,
     };
   }
@@ -523,17 +619,20 @@ export class WebGpuLbmBackend implements ISolverBackend {
     res.reduceFinalBuf.destroy();
     res.dyeA.destroy();
     res.dyeB.destroy();
+    res.particleBuf.destroy();
     res.macroStaging.destroy();
     res.stepParams.destroy();
     res.reduceParams0.destroy();
     res.reduceParams1.destroy();
     res.dyeParams.destroy();
     res.displayParams.destroy();
+    res.particleParams.destroy();
+    res.particleDisplayParams.destroy();
     for (const s of res.stagingRing) s.buffer.destroy();
   }
 
   private resetFields(): void {
-    const { cellCount } = this.res;
+    const { cellCount, grid } = this.res;
     const fInit = new Float32Array(cellCount * 9);
     for (let i = 0; i < 9; i += 1) {
       fInit.fill(D2Q9_DIRECTIONS[i].weight, i * cellCount, (i + 1) * cellCount);
@@ -550,11 +649,30 @@ export class WebGpuLbmBackend implements ISolverBackend {
     this.device.queue.writeBuffer(this.res.dyeA, 0, zeroDye);
     this.device.queue.writeBuffer(this.res.dyeB, 0, zeroDye);
 
+    const particleInit = new Float32Array(PARTICLE_COUNT * 4);
+    for (let i = 0; i < PARTICLE_COUNT; i += 1) {
+      particleInit[i * 4 + 0] = 1 + ((i * 37) % Math.max(grid.width - 2, 1));
+      particleInit[i * 4 + 1] = 2 + ((i * 53) % Math.max(grid.height - 4, 1));
+      particleInit[i * 4 + 2] = (i * 11) % 140;
+      particleInit[i * 4 + 3] = 120 + ((i * 19) % 120);
+    }
+    this.device.queue.writeBuffer(this.res.particleBuf, 0, particleInit);
+
     this.readIsA = true;
     this.dyeReadIsA = true;
     this.steps = 0;
     this.settleSteps = 0;
     this.resetGeneration += 1;
+    this.forceGeneration += 1;
+    this.macroCopyState = 'idle';
+    this.macroCopyDirty = false;
+    this.lastMacroCopyAt = 0;
+    for (const s of this.res.stagingRing) {
+      if (s.state === 'ready') {
+        s.state = 'free';
+        s.meta = null;
+      }
+    }
     this.frameCounter = 0;
     this.lowFpsStreak = 0;
     this.highFpsStreak = 0;
@@ -615,6 +733,9 @@ export class WebGpuLbmBackend implements ISolverBackend {
     this.paused = paused;
     this.lastFrameAt = performance.now();
     this.frameTimes = [];
+    if (paused) {
+      this.macroCopyDirty = true;
+    }
   }
 
   isPaused(): boolean {
@@ -636,6 +757,7 @@ export class WebGpuLbmBackend implements ISolverBackend {
   setInletSpeed(speed: number): void {
     this.inletSpeed = Math.max(0.0, Math.min(0.22, speed));
     this.settleSteps = 0;
+    this.forceGeneration += 1;
     this.settledHistory = [];
     this.recentForces = [];
     this.armPerturbation();
@@ -644,6 +766,7 @@ export class WebGpuLbmBackend implements ISolverBackend {
   setTau0(tau: number): void {
     this.tau0 = Math.max(PHYSICS.tauFloor, Math.min(0.9, tau));
     this.settleSteps = 0;
+    this.forceGeneration += 1;
     this.settledHistory = [];
     this.recentForces = [];
     this.armPerturbation();
@@ -652,6 +775,7 @@ export class WebGpuLbmBackend implements ISolverBackend {
   setLesMode(mode: LesMode): void {
     this.lesMode = mode;
     this.settleSteps = 0;
+    this.forceGeneration += 1;
     this.settledHistory = [];
     this.recentForces = [];
   }
@@ -659,6 +783,7 @@ export class WebGpuLbmBackend implements ISolverBackend {
   setWallMode(mode: WallMode): void {
     this.wallMode = mode;
     this.settleSteps = 0;
+    this.forceGeneration += 1;
     this.settledHistory = [];
     this.recentForces = [];
   }
@@ -666,6 +791,7 @@ export class WebGpuLbmBackend implements ISolverBackend {
   setSmagorinskyCs(cs: number): void {
     this.smagorinskyCs = Math.max(0.08, Math.min(0.24, cs));
     this.settleSteps = 0;
+    this.forceGeneration += 1;
     this.settledHistory = [];
     this.recentForces = [];
   }
@@ -677,6 +803,7 @@ export class WebGpuLbmBackend implements ISolverBackend {
   setMrtEnabled(enabled: boolean): void {
     this.mrtEnabled = enabled;
     this.settleSteps = 0;
+    this.forceGeneration += 1;
     this.settledHistory = [];
     this.recentForces = [];
   }
@@ -690,6 +817,7 @@ export class WebGpuLbmBackend implements ISolverBackend {
     if (enabled && this.maskStats.areaPx > 0) {
       this.latestSurfaceCp = this.computeSurfaceCpFromCache();
     }
+    if (enabled && this.paused) this.macroCopyDirty = true;
   }
 
   setWakeRake(enabled: boolean, xNorm?: number): void {
@@ -698,15 +826,18 @@ export class WebGpuLbmBackend implements ISolverBackend {
       this.wakeRakeXNorm = Math.max(0.15, Math.min(0.92, xNorm));
     }
     this.latestWakeRake = enabled ? this.computeWakeRakeFromCache() : null;
+    if (enabled && this.paused) this.macroCopyDirty = true;
   }
 
   setGrid(grid: GridSize): void {
     if (grid.width === this.grid.width && grid.height === this.grid.height) return;
     const prevMask = this.currMask;
     const prevGrid = this.grid;
+    const prevRes = this.res;
     const hadMask = prevMask.some((v) => v !== 0);
 
-    this.disposeBuffers(this.res);
+    const nextRes = this.allocateBuffers(grid);
+
     this.grid = grid;
     this.safe = safeZoneFor(grid);
     const total = grid.width * grid.height;
@@ -723,6 +854,7 @@ export class WebGpuLbmBackend implements ISolverBackend {
     this.maskDirty = true;
     this.prevMaskStale = false;
     this.macroCopyState = 'idle';
+    this.macroCopyDirty = false;
 
     if (hadMask) {
       for (let y = 0; y < grid.height; y += 1) {
@@ -735,7 +867,8 @@ export class WebGpuLbmBackend implements ISolverBackend {
     }
 
     this.resizeDisplay();
-    this.res = this.allocateBuffers(grid);
+    this.res = nextRes;
+    this.disposeBuffers(prevRes);
     this.resetFields();
     this.warmupFrames = 0;
   }
@@ -796,7 +929,20 @@ export class WebGpuLbmBackend implements ISolverBackend {
     const x = nx * (this.grid.width - 1);
     const y = (1 - ny) * (this.grid.height - 1);
     stampDisc(this.currMask, this.grid, this.safe, x, y, this.brushRadius, erase);
-    this.currIbb.fill(128);
+    // Reset curved-IBB fractions only locally around the brush stroke, preserving
+    // analytical IBB geometry elsewhere in the domain.
+    const pad = this.brushRadius + 2;
+    const x0 = Math.max(0, Math.floor(x - pad));
+    const x1 = Math.min(this.grid.width - 1, Math.ceil(x + pad));
+    const y0 = Math.max(0, Math.floor(y - pad));
+    const y1 = Math.min(this.grid.height - 1, Math.ceil(y + pad));
+    for (let gy = y0; gy <= y1; gy += 1) {
+      const rowBase = gy * this.grid.width;
+      for (let gx = x0; gx <= x1; gx += 1) {
+        const base = (rowBase + gx) * 8;
+        this.currIbb.fill(128, base, base + 8);
+      }
+    }
     this.maskDirty = true;
     this.pendingStats = null;
     this.resetSettlingOnMask = true;
@@ -983,7 +1129,7 @@ export class WebGpuLbmBackend implements ISolverBackend {
     let sampleIntervalSteps = 0;
     if (samples.length >= 2) {
       const diffs: number[] = [];
-      for (let i = 1; i < Math.min(samples.length, 32); i += 1) {
+      for (let i = 1; i < samples.length; i += 1) {
         diffs.push(samples[i].steps - samples[i - 1].steps);
       }
       diffs.sort((a, b) => a - b);
@@ -1043,15 +1189,32 @@ export class WebGpuLbmBackend implements ISolverBackend {
     this.syncMask();
 
     const encoder = this.device.createCommandEncoder();
-    const pendingMaps = !this.paused ? this.encodeSimulation(encoder, now) : null;
+    let pendingMaps = !this.paused ? this.encodeSimulation(encoder, now) : null;
+    if (this.paused && this.macroCopyDirty && this.macroCopyState === 'idle') {
+      this.macroCopyDirty = false;
+      this.macroCopyState = 'mapping';
+      this.lastMacroCopyAt = now;
+      encoder.copyBufferToBuffer(
+        this.res.macroBuf,
+        0,
+        this.res.macroStaging,
+        0,
+        this.res.cellCount * 16,
+      );
+      pendingMaps = { forceSlot: null, macroCopy: true };
+    }
     this.encodeDisplay(encoder);
     this.device.queue.submit([encoder.finish()]);
 
     if (pendingMaps?.forceSlot) {
-      void this.mapSlotWhenSubmitted(pendingMaps.forceSlot, this.resetGeneration);
+      void this.mapSlotWhenSubmitted(pendingMaps.forceSlot, pendingMaps.forceSlot.gen);
     }
     if (pendingMaps?.macroCopy) {
-      void this.mapMacroWhenSubmitted();
+      void this.mapMacroWhenSubmitted(
+        this.res.macroStaging,
+        this.res.cellCount,
+        this.resetGeneration,
+      );
     }
 
     this.pollReadyForceSlots();
@@ -1090,17 +1253,27 @@ export class WebGpuLbmBackend implements ISolverBackend {
   }
 
   private pollReadyForceSlots(): void {
+    const ready: ForceStagingSlot[] = [];
     for (const slot of this.res.stagingRing) {
       if (slot.state === 'ready') {
         slot.state = 'free';
-        this.consumeForceSample({
-          steps: slot.steps,
-          fx: slot.fx,
-          fy: slot.fy,
-          nuTurbSum: slot.nuTurbSum,
-          nuTurbMax: slot.nuTurbMax,
-        });
+        ready.push(slot);
       }
+    }
+    if (ready.length === 0) return;
+    ready.sort((a, b) => a.seq - b.seq);
+    for (const slot of ready) {
+      const meta = slot.meta;
+      slot.meta = null;
+      if (slot.gen !== this.forceGeneration) continue;
+      this.consumeForceSample({
+        steps: slot.steps,
+        fx: slot.fx,
+        fy: slot.fy,
+        nuTurbSum: slot.nuTurbSum,
+        nuTurbMax: slot.nuTurbMax,
+        meta,
+      });
     }
   }
 
@@ -1122,7 +1295,7 @@ export class WebGpuLbmBackend implements ISolverBackend {
       (this.mrtEnabled ? 2 : 0) |
       (this.wallMode === 'curved-ibb' ? 4 : 0);
 
-    const activeSubsteps = Math.min(this.substeps, 20);
+    const activeSubsteps = Math.max(1, Math.min(20, this.substeps));
     for (let s = 0; s < activeSubsteps; s += 1) {
       const stepNum = this.steps + s;
       const perturbRel = stepNum - this.perturbStartStep;
@@ -1174,6 +1347,19 @@ export class WebGpuLbmBackend implements ISolverBackend {
     dyePass.end();
     this.dyeReadIsA = !this.dyeReadIsA;
 
+    if (this.particlesEnabled) {
+      this.particleStepCounter += 1;
+      const pBuf = new ArrayBuffer(32);
+      new Uint32Array(pBuf, 0, 4).set([width, height, PARTICLE_COUNT, this.particleStepCounter]);
+      new Float32Array(pBuf, 16, 4).set([activeSubsteps, this.inletSpeed, 0, 0]);
+      this.device.queue.writeBuffer(this.res.particleParams, 0, new Uint8Array(pBuf));
+      const pPass = encoder.beginComputePass();
+      pPass.setPipeline(this.particleStepPipeline);
+      pPass.setBindGroup(0, this.res.particleStepBg);
+      pPass.dispatchWorkgroups(Math.ceil(PARTICLE_COUNT / 64), 1, 1);
+      pPass.end();
+    }
+
     // Async GPU reduction -> 16-byte staging slot (mapped AFTER queue.submit)
     let pendingForceSlot: ForceStagingSlot | null = null;
     if (doForce) {
@@ -1190,7 +1376,16 @@ export class WebGpuLbmBackend implements ISolverBackend {
 
         encoder.copyBufferToBuffer(this.res.reduceFinalBuf, 0, freeSlot.buffer, 0, 16);
         freeSlot.state = 'mapping';
-        freeSlot.steps = this.steps + this.substeps;
+        freeSlot.gen = this.forceGeneration;
+        freeSlot.seq = ++this.forceSeq;
+        freeSlot.steps = this.steps + activeSubsteps;
+        freeSlot.meta = {
+          inletSpeed: this.inletSpeed,
+          frontalHeight: Math.max(this.maskStats.frontalHeight, 1),
+          chordLength: Math.max(this.maskStats.chordLength, 1),
+          areaPx: this.maskStats.areaPx,
+          settleSteps: this.settleSteps + activeSubsteps,
+        };
         pendingForceSlot = freeSlot;
       }
     }
@@ -1198,11 +1393,15 @@ export class WebGpuLbmBackend implements ISolverBackend {
     // Throttled async macro readback for Surface c_p / Wake Rake / Probe (mapped AFTER queue.submit)
     let pendingMacroCopy = false;
     if (
-      (this.surfaceCpEnabled || this.wakeRakeEnabled || now - this.lastMacroCopyAt >= 200) &&
+      (this.surfaceCpEnabled ||
+        this.wakeRakeEnabled ||
+        this.macroCopyDirty ||
+        now - this.lastMacroCopyAt >= 200) &&
       this.macroCopyState === 'idle' &&
       now - this.lastMacroCopyAt >= 180
     ) {
       this.lastMacroCopyAt = now;
+      this.macroCopyDirty = false;
       this.macroCopyState = 'mapping';
       encoder.copyBufferToBuffer(
         this.res.macroBuf,
@@ -1222,12 +1421,13 @@ export class WebGpuLbmBackend implements ISolverBackend {
 
   private async mapSlotWhenSubmitted(
     slot: ForceStagingSlot,
-    expectedGen: number,
+    expectedForceGen: number,
   ): Promise<void> {
     try {
       await slot.buffer.mapAsync(GPUMapMode.READ, 0, 16);
-      if (this.destroyed || expectedGen !== this.resetGeneration) {
+      if (this.destroyed || expectedForceGen !== this.forceGeneration) {
         slot.buffer.unmap();
+        slot.meta = null;
         slot.state = 'free';
         return;
       }
@@ -1239,23 +1439,43 @@ export class WebGpuLbmBackend implements ISolverBackend {
       slot.buffer.unmap();
       slot.state = 'ready';
     } catch {
+      slot.meta = null;
       slot.state = 'free';
     }
   }
 
-  private async mapMacroWhenSubmitted(): Promise<void> {
+  private async mapMacroWhenSubmitted(
+    stagingBuf: GPUBuffer,
+    expectedCellCount: number,
+    expectedGen: number,
+  ): Promise<void> {
     try {
-      const byteLen = this.res.cellCount * 16;
-      await this.res.macroStaging.mapAsync(GPUMapMode.READ, 0, byteLen);
-      if (!this.destroyed) {
-        const mapped = new Float32Array(this.res.macroStaging.getMappedRange(0, byteLen));
+      const byteLen = expectedCellCount * 16;
+      await stagingBuf.mapAsync(GPUMapMode.READ, 0, byteLen);
+      if (
+        !this.destroyed &&
+        expectedGen === this.resetGeneration &&
+        expectedCellCount === this.res.cellCount
+      ) {
+        const mapped = new Float32Array(stagingBuf.getMappedRange(0, byteLen));
         this.latestMacroCopy.set(mapped);
+        if (this.paused && this.onTelemetry) {
+          if (this.surfaceCpEnabled && this.maskStats.areaPx > 0) {
+            this.latestSurfaceCp = this.computeSurfaceCpFromCache();
+          }
+          if (this.wakeRakeEnabled && this.maskStats.areaPx > 0) {
+            this.latestWakeRake = this.computeWakeRakeFromCache();
+          }
+          this.onTelemetry(this.getSnapshot());
+        }
       }
-      this.res.macroStaging.unmap();
+      stagingBuf.unmap();
     } catch {
       // Ignore unmapped destruction race
     } finally {
-      this.macroCopyState = 'idle';
+      if (expectedGen === this.resetGeneration) {
+        this.macroCopyState = 'idle';
+      }
     }
   }
 
@@ -1265,6 +1485,7 @@ export class WebGpuLbmBackend implements ISolverBackend {
     fy: number;
     nuTurbSum: number;
     nuTurbMax: number;
+    meta: ForceSubmitMeta | null;
   }): void {
     this.force = {
       fx: sample.fx,
@@ -1272,15 +1493,18 @@ export class WebGpuLbmBackend implements ISolverBackend {
       nuTurbSum: sample.nuTurbSum,
       nuTurbMax: sample.nuTurbMax,
     };
-    const stats = this.maskStats;
-    if (stats.areaPx > 0) {
-      const q = 0.5 * this.inletSpeed * this.inletSpeed;
+    const meta = sample.meta;
+    const areaPx = meta ? meta.areaPx : this.maskStats.areaPx;
+    if (areaPx > 0) {
+      const u0 = meta ? meta.inletSpeed : this.inletSpeed;
+      const front = meta ? meta.frontalHeight : Math.max(this.maskStats.frontalHeight, 1);
+      const chord = meta ? meta.chordLength : Math.max(this.maskStats.chordLength, 1);
+      const settle = meta ? meta.settleSteps : this.settleSteps;
+      const q = 0.5 * u0 * u0;
       const hasFlow = q > 1e-10;
-      const front = Math.max(stats.frontalHeight, 1);
-      const chord = Math.max(stats.chordLength, 1);
       const cd = hasFlow ? sample.fx / (q * front) : 0;
       const cl = hasFlow ? sample.fy / (q * chord) : 0;
-      const convectiveTime = (this.settleSteps * this.inletSpeed) / chord;
+      const convectiveTime = (settle * u0) / chord;
 
       this.recentForces.push({ steps: sample.steps, cd, cl, convectiveTime });
       if (this.recentForces.length > 360) this.recentForces.shift();
@@ -1345,6 +1569,26 @@ export class WebGpuLbmBackend implements ISolverBackend {
     pass.setBindGroup(0, this.dyeReadIsA ? this.res.displayBgA : this.res.displayBgB);
     pass.draw(3, 1);
     pass.end();
+
+    if (this.particlesEnabled) {
+      const pdBuf = new ArrayBuffer(16);
+      new Uint32Array(pdBuf, 0, 2).set([this.grid.width, this.grid.height]);
+      new Float32Array(pdBuf, 8, 2).set([viewWidth, viewHeight]);
+      this.device.queue.writeBuffer(this.res.particleDisplayParams, 0, new Uint8Array(pdBuf));
+      const pPass = encoder.beginRenderPass({
+        colorAttachments: [
+          {
+            view: texView,
+            loadOp: 'load',
+            storeOp: 'store',
+          },
+        ],
+      });
+      pPass.setPipeline(this.particleRenderPipeline);
+      pPass.setBindGroup(0, this.res.particleRenderBg);
+      pPass.draw(6, PARTICLE_COUNT);
+      pPass.end();
+    }
   }
 
   private resizeDisplay(): void {
@@ -1381,6 +1625,13 @@ export class WebGpuLbmBackend implements ISolverBackend {
       }
       this.device.queue.writeBuffer(this.res.maskBuf, 0, this.maskWords);
       this.prevMaskStale = false;
+      if (this.maskStats.maskIoUDelta !== 0) {
+        this.maskStats = {
+          ...this.maskStats,
+          maskIoUDelta: 0,
+          updatedAtMs: performance.now(),
+        };
+      }
       return;
     }
 
@@ -1463,10 +1714,12 @@ export class WebGpuLbmBackend implements ISolverBackend {
 
     if (this.resetSettlingOnMask) {
       this.settleSteps = 0;
+      this.forceGeneration += 1;
       this.settledHistory = [];
       this.recentForces = [];
       this.forceTrace = [];
     }
+    this.macroCopyDirty = true;
     this.resetSettlingOnMask = true;
 
     if (this.perturbArmPending) {

@@ -33,10 +33,10 @@ canvas fallback: an unsupported device gets a readable compatibility screen.
 
 ## What is implemented
 
-- **WebGL2 D2Q9 solver** — 3+1 RGBA32F MRT ping-pong, Zou–He inlet, zero-gradient
-  outlet with a 16-cell sponge, free-slip walls, halfway bounce-back, BGK with
-  wall-safe Smagorinsky, fresh-node equilibrium refill, and an adaptive
-  down-only substep governor.
+- **WebGL2 D2Q9 solver** — 3+1 RGBA32F MRT ping-pong, Zou–He inlet, Zou–He
+  fixed-density pressure outlet with a 16-cell sponge, free-slip walls, Bouzidi
+  Curved IBB &amp; halfway bounce-back, MRT/BGK with wall-safe Smagorinsky,
+  fresh-node equilibrium refill, and an adaptive substep governor (`[8, 10, 12, 14]`).
 - **Smoke and wake views** — manual 4-tap dye advection with a 7-nozzle smoke
   rake; signed-vorticity and velocity/reverse-flow display modes.
 - **Desk capture** — empty-desk YCbCr diff and zero-calibration silhouette
@@ -64,7 +64,7 @@ canvas fallback: an unsupported device gets a readable compatibility screen.
 | `B` | Pin the settled frozen contour as Baseline A |
 | `R` | Flush the flow field and dye (keeps the mask and pinned ghost) |
 | `C` | Calibrate the empty desk |
-| `1` / `2` | Smoke + vorticity / Velocity + wake |
+| `1` / `2` / `3` | Smoke + vorticity / Velocity + wake / Pressure `c_p` |
 | `G` | Toggle the lattice grid overlay |
 | Drag while frozen | Trim-erase the silhouette (vision scenes) |
 | `Shift` + drag while frozen | Paint solid back |
@@ -103,8 +103,9 @@ Append these to `/dashboard/`, for example `/dashboard/?scene=cylinder`.
 - The solver is a **2D extruded section**. It is useful for wake dynamics and
   **relative A/B shape comparisons**, not for claiming 3D aircraft `C_L`/`C_D`.
 - Forces use pressure-offset Ladd momentum exchange and a 5 Hz reduction that is
-  asynchronous on the WebGL2 path (double-buffered `PIXEL_PACK_BUFFER` +
-  `fenceSync`, with a synchronous fallback when PBOs are unavailable).
+  asynchronous on the WebGL2 path (triple-buffered `PIXEL_PACK_BUFFER` +
+  `fenceSync`, with a synchronous fallback when PBOs are unavailable) and WebGPU
+  triple-staged `MAP_READ` buffers.
 - Settled means are computed from the last 8 force readbacks (nominally ≈1.5 s at
   5 Hz). The HUD prints the actual sample count and wall-clock span; slow
   software-rendered frames therefore show a longer, honest window.

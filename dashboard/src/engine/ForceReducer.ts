@@ -24,8 +24,16 @@ export interface ForceReadback {
   readonly nuTurbMax: number;
 }
 
+export interface ForceSubmitMeta {
+  readonly settleSteps: number;
+  readonly inletSpeed: number;
+  readonly chord: number;
+  readonly front: number;
+}
+
 export interface AsyncForceSample extends ForceReadback {
   readonly steps: number;
+  readonly meta?: ForceSubmitMeta;
 }
 
 interface PboSlot {
@@ -33,6 +41,7 @@ interface PboSlot {
   fence: WebGLSync | null;
   steps: number;
   seq: number;
+  meta?: ForceSubmitMeta;
 }
 
 /**
@@ -49,6 +58,7 @@ export class ForceReducer {
   private readonly sampleSize: number;
   private readonly slots: [PboSlot, PboSlot] | null;
   private nextSeq = 1;
+  private droppedCount = 0;
 
   private constructor(gl: WebGL2RenderingContext, grid: GridSize) {
     this.gl = gl;
@@ -58,8 +68,8 @@ export class ForceReducer {
     let width = grid.width;
     let height = grid.height;
     for (let pass = 0; pass < 3; pass += 1) {
-      width = Math.max(1, Math.floor(width / 4));
-      height = Math.max(1, Math.floor(height / 4));
+      width = Math.max(1, Math.ceil(width / 4));
+      height = Math.max(1, Math.ceil(height / 4));
       const texture = createFloatTexture(gl, width, height);
       const framebuffer = gl.createFramebuffer();
       if (!framebuffer) {
@@ -113,8 +123,13 @@ export class ForceReducer {
     return this.slots !== null;
   }
 
+  getDroppedCount(): number {
+    return this.droppedCount;
+  }
+
   /** Clears any in-flight PBO fences (e.g., on flow flush or grid reset). */
   reset(): void {
+    this.droppedCount = 0;
     if (!this.slots) return;
     for (const slot of this.slots) {
       if (slot.fence) {
@@ -123,6 +138,7 @@ export class ForceReducer {
       }
       slot.steps = 0;
       slot.seq = 0;
+      slot.meta = undefined;
     }
   }
 
@@ -130,7 +146,7 @@ export class ForceReducer {
    * Runs the 3-pass 4×4 reduction and queues an async PBO DMA + fenceSync.
    * Returns an immediate ForceReadback only when PBOs are unavailable.
    */
-  submit(forceTexture: WebGLTexture, stepStamp: number): AsyncForceSample | null {
+  submit(forceTexture: WebGLTexture, stepStamp: number, meta?: ForceSubmitMeta): AsyncForceSample | null {
     const gl = this.gl;
     gl.useProgram(this.program.program);
     gl.bindVertexArray(this.vao);
@@ -158,12 +174,13 @@ export class ForceReducer {
       gl.readBuffer(gl.COLOR_ATTACHMENT0);
       gl.readPixels(0, 0, final.width, final.height, gl.RGBA, gl.FLOAT, this.sample);
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
-      return { ...this.sumSample(), steps: stepStamp };
+      return { ...this.sumSample(), steps: stepStamp, meta };
     }
 
     const freeSlot = this.slots.find((slot) => slot.fence === null);
     if (!freeSlot) {
-      // Both PBO slots are still in flight on the GPU; skip without stalling.
+      // Both PBO slots are still in flight on the GPU; track dropped sample.
+      this.droppedCount += 1;
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       return null;
     }
@@ -181,12 +198,13 @@ export class ForceReducer {
       gl.bindBuffer(gl.PIXEL_PACK_BUFFER, freeSlot.buffer);
       gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, this.sample);
       gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
-      return { ...this.sumSample(), steps: stepStamp };
+      return { ...this.sumSample(), steps: stepStamp, meta };
     }
 
     freeSlot.fence = fence;
     freeSlot.steps = stepStamp;
     freeSlot.seq = this.nextSeq++;
+    freeSlot.meta = meta;
     gl.flush();
     return null;
   }
@@ -215,7 +233,9 @@ export class ForceReducer {
         gl.deleteSync(fence);
         slot.fence = null;
         const steps = slot.steps;
-        return { ...this.sumSample(), steps };
+        const meta = slot.meta;
+        slot.meta = undefined;
+        return { ...this.sumSample(), steps, meta };
       }
       // Preserve order: do not overtake an older unready slot.
       break;

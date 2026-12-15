@@ -228,8 +228,8 @@ fn applyDomainIO(
     let disc = max(bQ * bQ - 4.0 * c0 * cQ, 0.0);
     let uxOut = clamp((-bQ + sqrt(disc)) / (2.0 * c0), -0.05, 0.32);
     let rhoOut = clamp(1.0 + c0 * (uxOut - u.inletSpeed), 0.78, 1.32);
-    let uyOut = ((*f)[3] - (*f)[4] + (*f)[7] - (*f)[9] + (*f)[15] - (*f)[16] + (*f)[17] - (*f)[18]) * 0.5;
-    let uzOut = ((*f)[5] - (*f)[6] + (*f)[11] - (*f)[13] + (*f)[15] - (*f)[16] - (*f)[17] + (*f)[18]) * 0.5;
+    let uyOut = (1.5 / rhoOut) * (((*f)[3] - (*f)[4]) + ((*f)[15] - (*f)[16]) + ((*f)[17] - (*f)[18]));
+    let uzOut = (1.5 / rhoOut) * (((*f)[5] - (*f)[6]) + ((*f)[15] - (*f)[16]) + ((*f)[18] - (*f)[17]));
     let cxNeg = array<u32, 5>(2u, 8u, 10u, 12u, 14u);
     for (var k = 0u; k < 5u; k++) {
       let d = cxNeg[k];
@@ -527,14 +527,14 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
           }
           // Single-node equilibrium-consistent push when q < 0.5 avoids cross-thread post-collision races
           else {
-            val = 2.0 * qFrac * fPost[i] + (1.0 - 2.0 * qFrac) * feq3D(od, rho, 0.0, 0.0, 0.0);
+            val = 2.0 * qFrac * fPost[i] + (1.0 - 2.0 * qFrac) * feq3D(od, rho, uVec.x, uVec.y, uVec.z);
           }
         }
         storePop(idx, od, val);
 
         if (computeForce) {
           let cVec = vec3<f32>(f32(CX[i]), f32(CY[i]), f32(CZ[i]));
-          let linkMom = (fPost[i] + f[od] - 2.0 * W[i] * RHO0) * cVec;
+          let linkMom = (fPost[i] + val - 2.0 * W[i] * RHO0) * cVec;
           F += linkMom;
           let hitPos = basePos + qFrac * cVec;
           let r = hitPos - cent;
@@ -722,46 +722,55 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   }
   let pos = vertPosNrm[2u * v].xyz;
   let nrm = vertPosNrm[2u * v + 1u].xyz;
-  let samplePt = pos + nrm * cp.offsetCells - vec3<f32>(0.5);
 
-  let fx = clamp(samplePt.x, 0.0, f32(cp.nx) - 1.001);
-  let fy = clamp(samplePt.y, 0.0, f32(cp.ny) - 1.001);
-  let fz = clamp(samplePt.z, 0.0, f32(cp.nz) - 1.001);
+  // Try nominal outward probe, then extended outward probe, then opposite normal for thin/inverted faces.
+  let probeOffsets = array<f32, 3>(cp.offsetCells, cp.offsetCells + 1.25, -cp.offsetCells);
+  var rho = 1.0;
+  var found = false;
+  for (var attempt = 0u; attempt < 3u; attempt++) {
+    let samplePt = pos + nrm * probeOffsets[attempt] - vec3<f32>(0.5);
+    let fx = clamp(samplePt.x, 0.0, f32(cp.nx) - 1.001);
+    let fy = clamp(samplePt.y, 0.0, f32(cp.ny) - 1.001);
+    let fz = clamp(samplePt.z, 0.0, f32(cp.nz) - 1.001);
 
-  let x0 = u32(floor(fx));
-  let y0 = u32(floor(fy));
-  let z0 = u32(floor(fz));
-  let x1 = min(x0 + 1u, cp.nx - 1u);
-  let y1 = min(y0 + 1u, cp.ny - 1u);
-  let z1 = min(z0 + 1u, cp.nz - 1u);
-  let tx = fx - f32(x0);
-  let ty = fy - f32(y0);
-  let tz = fz - f32(z0);
+    let x0 = u32(floor(fx));
+    let y0 = u32(floor(fy));
+    let z0 = u32(floor(fz));
+    let x1 = min(x0 + 1u, cp.nx - 1u);
+    let y1 = min(y0 + 1u, cp.ny - 1u);
+    let z1 = min(z0 + 1u, cp.nz - 1u);
+    let tx = fx - f32(x0);
+    let ty = fy - f32(y0);
+    let tz = fz - f32(z0);
 
-  var rhoAcc = 0.0;
-  var wAcc = 0.0;
-  for (var dz = 0u; dz < 2u; dz++) {
-    let wz = select(1.0 - tz, tz, dz == 1u);
-    let zz = select(z0, z1, dz == 1u);
-    for (var dy = 0u; dy < 2u; dy++) {
-      let wy = select(1.0 - ty, ty, dy == 1u);
-      let yy = select(y0, y1, dy == 1u);
-      for (var dx = 0u; dx < 2u; dx++) {
-        let wx = select(1.0 - tx, tx, dx == 1u);
-        let xx = select(x0, x1, dx == 1u);
-        let cIdx = xx + cp.nx * (yy + cp.ny * zz);
-        if ((flagsBuf[cIdx] & 1u) == 0u) {
-          let w = wx * wy * wz;
-          rhoAcc += w * macroBuf[cIdx].x;
-          wAcc += w;
+    var rhoAcc = 0.0;
+    var wAcc = 0.0;
+    for (var dz = 0u; dz < 2u; dz++) {
+      let wz = select(1.0 - tz, tz, dz == 1u);
+      let zz = select(z0, z1, dz == 1u);
+      for (var dy = 0u; dy < 2u; dy++) {
+        let wy = select(1.0 - ty, ty, dy == 1u);
+        let yy = select(y0, y1, dy == 1u);
+        for (var dx = 0u; dx < 2u; dx++) {
+          let wx = select(1.0 - tx, tx, dx == 1u);
+          let xx = select(x0, x1, dx == 1u);
+          let cIdx = xx + cp.nx * (yy + cp.ny * zz);
+          if ((flagsBuf[cIdx] & 1u) == 0u) {
+            let w = wx * wy * wz;
+            rhoAcc += w * macroBuf[cIdx].x;
+            wAcc += w;
+          }
         }
       }
     }
+    if (wAcc > 1e-4) {
+      rho = rhoAcc / wAcc;
+      found = true;
+      break;
+    }
   }
-
-  let rho = select(1.0, rhoAcc / wAcc, wAcc > 1e-4);
   let q = max(0.5 * cp.inletSpeed * cp.inletSpeed, 1e-6);
-  cpOut[v] = ((rho - 1.0) / 3.0) / q;
+  cpOut[v] = select(0.0, ((rho - 1.0) / 3.0) / q, found);
 }
 `;
 

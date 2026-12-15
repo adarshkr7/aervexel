@@ -66,12 +66,15 @@ const SNAP_RELATIVE_AREA_JUMP = 0.5;
 
 /** Resample a trace at the HUD's telemetry cadence (first sample past each tick). */
 function resampleAtCadence(samples, intervalMs) {
+  if (!samples || samples.length === 0) return [];
   const out = [];
   let nextAt = samples[0].atMs;
   for (const sample of samples) {
     if (sample.atMs >= nextAt) {
       out.push(sample);
-      nextAt += intervalMs;
+      while (nextAt <= sample.atMs) {
+        nextAt += intervalMs;
+      }
     }
   }
   return out;

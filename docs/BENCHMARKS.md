@@ -56,9 +56,8 @@ is.
 - `u_0 = 0.08`, `τ_0 = 0.55` → `ν_0 = (τ_0 − 0.5) / 3 ≈ 0.01667`
 - `Re = u_0 · L_chord / ν_0`; cylinder chord 33 cells → `Re ≈ 158`
 - Smagorinsky `C_s = 0.14`, `τ_floor = 0.525`, outlet sponge 16 cells up to `τ = 1.6`
-- Force readback: 3-pass 4×4 reduction (`384×192 → 96×48 → 24×12 → 6×3`), synchronous
-  `readPixels` at a 12-frame (≈5 Hz) cadence. PBO + `fenceSync` is the pending
-  upgrade; Chrome logs a one-time "GPU stall due to ReadPixels" performance hint.
+- Force readback: 3-pass 4×4 reduction (`384×192 → 96×48 → 24×12 → 6×3`); Day 1 used
+  synchronous `readPixels` at 12-frame (≈5 Hz) cadence before async triple-buffered PBO + `fenceSync` shipped.
 - Force sign / normalization: pressure-offset Ladd (`2(f_i^post − w_i ρ_0)c_i`),
   `c_d = F_x / (½ u_0² H_frontal)`, `c_l = F_y / (½ u_0² L_chord)`
 

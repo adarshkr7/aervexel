@@ -602,3 +602,144 @@ fn fsMain(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
   return vec4<f32>(color, 1.0);
 }
 `;
+
+export const PARTICLE_STEP_WGSL = /* wgsl */ `
+struct ParticleParams {
+  width: u32,
+  height: u32,
+  count: u32,
+  stepSeed: u32,
+  dt: f32,
+  inletSpeed: f32,
+  _pad0: f32,
+  _pad1: f32,
+};
+
+@group(0) @binding(0) var<uniform> pp: ParticleParams;
+@group(0) @binding(1) var<storage, read_write> particles: array<vec4<f32>>;
+@group(0) @binding(2) var<storage, read> macroBuf: array<vec4<f32>>;
+@group(0) @binding(3) var<storage, read> maskBuf: array<u32>;
+
+fn hash01(seed: u32) -> f32 {
+  var s = seed * 747796405u + 2891336453u;
+  s = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u;
+  s = (s >> 22u) ^ s;
+  return f32(s & 0x00ffffffu) / 16777216.0;
+}
+
+fn sampleVel(pos: vec2<f32>) -> vec2<f32> {
+  let maxI = vec2<i32>(i32(pp.width) - 1, i32(pp.height) - 1);
+  let c = pos - vec2<f32>(0.5);
+  let i0 = vec2<i32>(floor(c));
+  let f = c - vec2<f32>(i0);
+  let a = clamp(i0, vec2<i32>(0), maxI);
+  let b = clamp(i0 + vec2<i32>(1, 0), vec2<i32>(0), maxI);
+  let d = clamp(i0 + vec2<i32>(0, 1), vec2<i32>(0), maxI);
+  let e = clamp(i0 + vec2<i32>(1, 1), vec2<i32>(0), maxI);
+  let va = macroBuf[u32(a.y) * pp.width + u32(a.x)].yz;
+  let vb = macroBuf[u32(b.y) * pp.width + u32(b.x)].yz;
+  let vd = macroBuf[u32(d.y) * pp.width + u32(d.x)].yz;
+  let ve = macroBuf[u32(e.y) * pp.width + u32(e.x)].yz;
+  return mix(mix(va, vb, f.x), mix(vd, ve, f.x), f.y);
+}
+
+@compute @workgroup_size(64, 1, 1)
+fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
+  let idx = gid.x;
+  if (idx >= pp.count) { return; }
+  var p = particles[idx];
+  let vel = sampleVel(p.xy);
+  let midPos = p.xy + 0.5 * pp.dt * vel;
+  let midVel = sampleVel(midPos);
+  var nextPos = p.xy + pp.dt * midVel;
+  var age = p.z + 1.0;
+
+  let w = f32(pp.width);
+  let h = f32(pp.height);
+  let gx = clamp(i32(floor(nextPos.x)), 0, i32(pp.width) - 1);
+  let gy = clamp(i32(floor(nextPos.y)), 0, i32(pp.height) - 1);
+  let inSolid = (maskBuf[u32(gy) * pp.width + u32(gx)] & 1u) != 0u;
+  let outOfBounds = nextPos.x < 0.0 || nextPos.x >= w - 1.5 || nextPos.y <= 0.5 || nextPos.y >= h - 0.5;
+  let stalled = length(midVel) < max(pp.inletSpeed * 0.015, 1e-4) && age > 40.0;
+
+  if (inSolid || outOfBounds || age > p.w || stalled) {
+    let s1 = idx * 1973u + pp.stepSeed * 977u + 17u;
+    let s2 = idx * 3571u + pp.stepSeed * 1301u + 53u;
+    nextPos = vec2<f32>(
+      1.0 + hash01(s1) * 4.0,
+      2.0 + hash01(s2) * max(h - 4.0, 1.0)
+    );
+    age = 0.0;
+  }
+
+  particles[idx] = vec4<f32>(nextPos.x, nextPos.y, age, p.w);
+}
+`;
+
+export const PARTICLE_RENDER_WGSL = /* wgsl */ `
+struct ParticleDisplayParams {
+  width: u32,
+  height: u32,
+  resX: f32,
+  resY: f32,
+};
+
+@group(0) @binding(0) var<uniform> dp: ParticleDisplayParams;
+@group(0) @binding(1) var<storage, read> particles: array<vec4<f32>>;
+
+struct VsOut {
+  @builtin(position) pos: vec4<f32>,
+  @location(0) local: vec2<f32>,
+  @location(1) alpha: f32,
+};
+
+@vertex
+fn vsMain(
+  @builtin(vertex_index) vid: u32,
+  @builtin(instance_index) iid: u32,
+) -> VsOut {
+  let p = particles[iid];
+  let gridSize = vec2<f32>(max(f32(dp.width), 1.0), max(f32(dp.height), 1.0));
+  let tunnelUv = p.xy / gridSize;
+  let viewAspect = dp.resX / max(dp.resY, 1.0);
+  let gridAspect = gridSize.x / gridSize.y;
+  let fitScale = select(
+    vec2<f32>(gridAspect / viewAspect, 1.0),
+    vec2<f32>(1.0, viewAspect / gridAspect),
+    viewAspect < gridAspect
+  );
+  let bgUv = (tunnelUv - vec2<f32>(0.5, 0.5)) * fitScale + vec2<f32>(0.5, 0.5);
+  let ndcCenter = vec2<f32>(bgUv.x * 2.0 - 1.0, bgUv.y * 2.0 - 1.0);
+
+  var corners = array<vec2<f32>, 6>(
+    vec2<f32>(-1.0, -1.0),
+    vec2<f32>(1.0, -1.0),
+    vec2<f32>(-1.0, 1.0),
+    vec2<f32>(-1.0, 1.0),
+    vec2<f32>(1.0, -1.0),
+    vec2<f32>(1.0, 1.0)
+  );
+  let corner = corners[vid];
+  let pxRadius = 2.6;
+  let ndcOffset = vec2<f32>(
+    corner.x * (2.0 * pxRadius / max(dp.resX, 1.0)),
+    corner.y * (2.0 * pxRadius / max(dp.resY, 1.0))
+  );
+
+  var out: VsOut;
+  out.pos = vec4<f32>(ndcCenter + ndcOffset, 0.0, 1.0);
+  out.local = corner;
+  let fadeIn = smoothstep(0.0, 12.0, p.z);
+  let fadeOut = 1.0 - smoothstep(max(p.w - 20.0, 1.0), p.w, p.z);
+  out.alpha = clamp(fadeIn * fadeOut * 0.82, 0.0, 0.85);
+  return out;
+}
+
+@fragment
+fn fsMain(in: VsOut) -> @location(0) vec4<f32> {
+  let r2 = dot(in.local, in.local);
+  if (r2 > 1.0) { discard; }
+  let soft = exp(-r2 * 2.6);
+  return vec4<f32>(0.68, 0.94, 1.0, soft * in.alpha);
+}
+`;

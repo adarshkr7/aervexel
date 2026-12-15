@@ -60,7 +60,23 @@ export function parseSvgContour(svgText: string): Point2D[] {
     throw new Error('Invalid SVG XML document');
   }
 
-  // Try <polygon points="..."> or <polyline>
+  // Prefer <path> when present with usable geometry (avoids picking background frame <rect> over airfoil/profile)
+  const pathEls = Array.from(doc.querySelectorAll('path'));
+  let bestPath: Point2D[] | null = null;
+  for (const el of pathEls) {
+    const d = el.getAttribute('d');
+    if (!d) continue;
+    try {
+      const parsed = flattenSvgPath(d);
+      if (!bestPath || parsed.length > bestPath.length) {
+        bestPath = parsed;
+      }
+    } catch {
+      // Try next <path> element
+    }
+  }
+  if (bestPath) return bestPath;
+
   const poly = doc.querySelector('polygon, polyline');
   if (poly) {
     const raw = (poly.getAttribute('points') ?? '').trim();
@@ -72,13 +88,12 @@ export function parseSvgContour(svgText: string): Point2D[] {
     if (pts.length >= 3) return pts;
   }
 
-  // Try <rect>, <circle>, <ellipse>
   const circle = doc.querySelector('circle');
   if (circle) {
     const cx = Number(circle.getAttribute('cx') ?? 0);
     const cy = -Number(circle.getAttribute('cy') ?? 0);
     const r = Number(circle.getAttribute('r') ?? 10);
-    if (r > 0) {
+    if (Number.isFinite(cx) && Number.isFinite(cy) && Number.isFinite(r) && r > 0) {
       return Array.from({ length: 48 }, (_, i) => {
         const a = (2 * Math.PI * i) / 48;
         return { x: cx + r * Math.cos(a), y: cy + r * Math.sin(a) };
@@ -92,7 +107,7 @@ export function parseSvgContour(svgText: string): Point2D[] {
     const cy = -Number(ellipse.getAttribute('cy') ?? 0);
     const rx = Number(ellipse.getAttribute('rx') ?? 10);
     const ry = Number(ellipse.getAttribute('ry') ?? 5);
-    if (rx > 0 && ry > 0) {
+    if (Number.isFinite(cx) && Number.isFinite(cy) && Number.isFinite(rx) && Number.isFinite(ry) && rx > 0 && ry > 0) {
       return Array.from({ length: 48 }, (_, i) => {
         const a = (2 * Math.PI * i) / 48;
         return { x: cx + rx * Math.cos(a), y: cy + ry * Math.sin(a) };
@@ -106,7 +121,7 @@ export function parseSvgContour(svgText: string): Point2D[] {
     const y = -Number(rect.getAttribute('y') ?? 0);
     const w = Number(rect.getAttribute('width') ?? 10);
     const h = Number(rect.getAttribute('height') ?? 10);
-    if (w > 0 && h > 0) {
+    if (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(w) && Number.isFinite(h) && w > 0 && h > 0) {
       return [
         { x, y },
         { x: x + w, y },
@@ -116,33 +131,37 @@ export function parseSvgContour(svgText: string): Point2D[] {
     }
   }
 
-  // Parse <path d="..."> using SVGPathElement if available or lightweight tokenizer
-  const pathEl = doc.querySelector('path');
-  const d = pathEl?.getAttribute('d');
-  if (!d) {
-    throw new Error('No supported <path>, <polygon>, <circle>, <ellipse>, or <rect> found in SVG');
-  }
-
-  return flattenSvgPath(d);
+  throw new Error('No supported <path>, <polygon>, <circle>, <ellipse>, or <rect> found in SVG');
 }
 
 function flattenSvgPath(d: string): Point2D[] {
   const tokens = d.match(/[a-zA-Z]|[-+]?(?:\d*\.\d+|\d+\.?)(?:[eE][-+]?\d+)?/g);
   if (!tokens) throw new Error('Empty SVG path data');
 
-  const pts: Point2D[] = [];
+  const subpaths: Point2D[][] = [];
+  let pts: Point2D[] = [];
   let idx = 0;
   let cmd = 'M';
   let cx = 0;
   let cy = 0;
   let sx = 0;
   let sy = 0;
-  // Reflections for the smooth shorthands (S/T).
   let lastCubicCtrl: { x: number; y: number } | null = null;
   let lastQuadCtrl: { x: number; y: number } | null = null;
 
+  const hasNums = (count: number): boolean => {
+    if (idx + count > tokens.length) return false;
+    for (let k = 0; k < count; k += 1) {
+      if (!Number.isFinite(Number(tokens[idx + k]))) return false;
+    }
+    return true;
+  };
   const nextNum = () => Number(tokens[idx++]);
-  const push = (x: number, y: number) => pts.push({ x, y: -y });
+  const push = (x: number, y: number) => {
+    if (Number.isFinite(x) && Number.isFinite(y)) {
+      pts.push({ x, y: -y });
+    }
+  };
 
   /** Endpoint -> centre parameterisation, sampled into `push`. */
   const pushArc = (
@@ -223,6 +242,13 @@ function flattenSvgPath(d: string): Point2D[] {
     }
 
     if (cmd === 'M' || cmd === 'm') {
+      if (!hasNums(2)) { idx += 1; continue; }
+      if (pts.length >= 3) {
+        subpaths.push(pts);
+        pts = [];
+      } else {
+        pts = [];
+      }
       const rel = cmd === 'm';
       cx = (rel ? cx : 0) + nextNum();
       cy = (rel ? cy : 0) + nextNum();
@@ -233,6 +259,7 @@ function flattenSvgPath(d: string): Point2D[] {
       lastCubicCtrl = null;
       lastQuadCtrl = null;
     } else if (cmd === 'L' || cmd === 'l') {
+      if (!hasNums(2)) { idx += 1; continue; }
       const rel = cmd === 'l';
       cx = (rel ? cx : 0) + nextNum();
       cy = (rel ? cy : 0) + nextNum();
@@ -240,16 +267,19 @@ function flattenSvgPath(d: string): Point2D[] {
       lastCubicCtrl = null;
       lastQuadCtrl = null;
     } else if (cmd === 'H' || cmd === 'h') {
+      if (!hasNums(1)) { idx += 1; continue; }
       cx = (cmd === 'h' ? cx : 0) + nextNum();
       push(cx, cy);
       lastCubicCtrl = null;
       lastQuadCtrl = null;
     } else if (cmd === 'V' || cmd === 'v') {
+      if (!hasNums(1)) { idx += 1; continue; }
       cy = (cmd === 'v' ? cy : 0) + nextNum();
       push(cx, cy);
       lastCubicCtrl = null;
       lastQuadCtrl = null;
     } else if (cmd === 'C' || cmd === 'c') {
+      if (!hasNums(6)) { idx += 1; continue; }
       const rel = cmd === 'c';
       const x0 = cx;
       const y0 = cy;
@@ -271,6 +301,7 @@ function flattenSvgPath(d: string): Point2D[] {
       lastCubicCtrl = { x: x2, y: y2 };
       lastQuadCtrl = null;
     } else if (cmd === 'S' || cmd === 's') {
+      if (!hasNums(4)) { idx += 1; continue; }
       const rel = cmd === 's';
       const x0 = cx;
       const y0 = cy;
@@ -293,6 +324,7 @@ function flattenSvgPath(d: string): Point2D[] {
       lastCubicCtrl = { x: x2, y: y2 };
       lastQuadCtrl = null;
     } else if (cmd === 'Q' || cmd === 'q') {
+      if (!hasNums(4)) { idx += 1; continue; }
       const rel = cmd === 'q';
       const x0 = cx;
       const y0 = cy;
@@ -310,6 +342,7 @@ function flattenSvgPath(d: string): Point2D[] {
       lastQuadCtrl = { x: x1, y: y1 };
       lastCubicCtrl = null;
     } else if (cmd === 'T' || cmd === 't') {
+      if (!hasNums(2)) { idx += 1; continue; }
       const rel = cmd === 't';
       const x0 = cx;
       const y0 = cy;
@@ -328,6 +361,7 @@ function flattenSvgPath(d: string): Point2D[] {
       lastQuadCtrl = { x: x1, y: y1 };
       lastCubicCtrl = null;
     } else if (cmd === 'A' || cmd === 'a') {
+      if (!hasNums(7)) { idx += 1; continue; }
       const rel = cmd === 'a';
       const rx = nextNum();
       const ry = nextNum();
@@ -347,12 +381,35 @@ function flattenSvgPath(d: string): Point2D[] {
     }
   }
 
-  if (pts.length < 3) {
+  if (pts.length >= 3) {
+    subpaths.push(pts);
+  }
+  if (subpaths.length === 0) {
     throw new Error(
       'Parsed SVG path has fewer than 3 points — supported commands are M L H V C S Q T A Z',
     );
   }
-  return pts;
+  // Return the largest bounding-area subpath cleanly without synthesizing diagonal bridges across M jumps.
+  let best = subpaths[0];
+  let bestSpan = 0;
+  for (const sp of subpaths) {
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (const p of sp) {
+      if (p.x < minX) minX = p.x;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.y > maxY) maxY = p.y;
+    }
+    const area = (maxX - minX) * (maxY - minY);
+    if (area > bestSpan) {
+      bestSpan = area;
+      best = sp;
+    }
+  }
+  return best;
 }
 
 function pointInPolygon(px: number, py: number, poly: readonly Point2D[]): boolean {
@@ -380,6 +437,9 @@ export function buildPolygonGeometry(
   targetChord?: number,
   placement?: BodyPlacement,
 ): MaskWithSdf {
+  if (rawPolygon.length < 3) {
+    throw new Error('Contour polygon must contain at least 3 vertices');
+  }
   let minX = Infinity;
   let maxX = -Infinity;
   let minY = Infinity;
@@ -394,44 +454,63 @@ export function buildPolygonGeometry(
   const spanX = Math.max(maxX - minX, 1e-6);
   const spanY = Math.max(maxY - minY, 1e-6);
   const maxSpan = Math.max(spanX, spanY);
-  const chord = targetChord ?? Math.max(36, Math.round((grid.height * 56) / 192));
+  const safe = safeZoneFor(grid);
+  const safeH = Math.max(8, safe.maxY - safe.minY - 6);
+  const safeW = Math.max(8, safe.maxX - safe.minX - 6);
+  const chord = Math.min(
+    targetChord ?? Math.max(36, Math.round((grid.height * 56) / 192)),
+    Math.min(safeH, safeW),
+  );
   const scale = chord / maxSpan;
   const cxRaw = 0.5 * (minX + maxX);
   const cyRaw = 0.5 * (minY + maxY);
-
-  const safe = safeZoneFor(grid);
-  const halfExtent = Math.ceil(0.5 * chord) + 4;
-  const center = clampBodyCenter(
-    safe,
-    placement?.cx ?? Math.round(grid.width * 0.34),
-    placement?.cy ?? Math.round(grid.height * 0.5),
-    halfExtent,
-    Math.min(halfExtent, Math.round(grid.height * 0.25)),
-  );
 
   // Positive AoA pitches leading edge (left, -x) up (+y) relative to trailing edge.
   const theta = (-angleDeg * Math.PI) / 180;
   const cos = Math.cos(theta);
   const sin = Math.sin(theta);
 
-  const worldPoly: Point2D[] = rawPolygon.map((pt) => {
+  const rotatedLocal: Point2D[] = [];
+  let rMinX = Infinity;
+  let rMaxX = -Infinity;
+  let rMinY = Infinity;
+  let rMaxY = -Infinity;
+  for (const pt of rawPolygon) {
     const lx = (pt.x - cxRaw) * scale;
     const ly = (pt.y - cyRaw) * scale;
-    return {
-      x: center.cx + lx * cos - ly * sin,
-      y: center.cy + lx * sin + ly * cos,
-    };
-  });
+    const rx = lx * cos - ly * sin;
+    const ry = lx * sin + ly * cos;
+    rotatedLocal.push({ x: rx, y: ry });
+    if (rx < rMinX) rMinX = rx;
+    if (rx > rMaxX) rMaxX = rx;
+    if (ry < rMinY) rMinY = ry;
+    if (ry > rMaxY) rMaxY = ry;
+  }
+
+  const halfW = Math.ceil(Math.max(Math.abs(rMinX), Math.abs(rMaxX))) + 3;
+  const halfH = Math.ceil(Math.max(Math.abs(rMinY), Math.abs(rMaxY))) + 3;
+  const center = clampBodyCenter(
+    safe,
+    placement?.cx ?? Math.round(grid.width * 0.34),
+    placement?.cy ?? Math.round(grid.height * 0.5),
+    halfW,
+    halfH,
+  );
+
+  const worldPoly: Point2D[] = rotatedLocal.map((pt) => ({
+    x: center.cx + pt.x,
+    y: center.cy + pt.y,
+  }));
 
   const mask = createEmptyMask(grid);
   const total = grid.width * grid.height;
   const ibb = new Uint8Array(total * 8);
   ibb.fill(128);
 
-  const bx0 = Math.max(safe.minX, Math.floor(center.cx - chord * 0.7 - 4));
-  const bx1 = Math.min(safe.maxX, Math.ceil(center.cx + chord * 0.7 + 4));
-  const by0 = Math.max(safe.minY, Math.floor(center.cy - chord * 0.7 - 4));
-  const by1 = Math.min(safe.maxY, Math.ceil(center.cy + chord * 0.7 + 4));
+  const bx0 = Math.max(safe.minX, Math.floor(center.cx + rMinX) - 2);
+  const bx1 = Math.min(safe.maxX, Math.ceil(center.cx + rMaxX) + 2);
+  const by0 = Math.max(safe.minY, Math.floor(center.cy + rMinY) - 2);
+  const by1 = Math.min(safe.maxY, Math.ceil(center.cy + rMaxY) + 2);
 
   for (let y = by0; y <= by1; y += 1) {
     for (let x = bx0; x <= bx1; x += 1) {

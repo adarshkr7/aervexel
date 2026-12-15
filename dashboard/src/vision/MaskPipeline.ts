@@ -224,6 +224,8 @@ export class MaskPipeline {
   }
 
   setOptions(partial: Partial<MaskTuning>): void {
+    const modeChanged = partial.mode !== undefined && partial.mode !== this.mode;
+    const invertChanged = partial.invert !== undefined && partial.invert !== this.invert;
     if (partial.mode !== undefined) this.mode = partial.mode;
     if (partial.sensitivity !== undefined) {
       this.sensitivity = Math.min(100, Math.max(0, partial.sensitivity));
@@ -235,6 +237,11 @@ export class MaskPipeline {
     if (partial.multiElement !== undefined) this.multiElement = partial.multiElement;
     if (partial.raw !== undefined) this.raw = partial.raw;
     if (partial.crop !== undefined) this.crop = partial.crop;
+    if (modeChanged || invertChanged) {
+      this.ema.fill(0);
+      this.hysteresis.fill(0);
+      this.analyzer.reset();
+    }
   }
 
   setSource(source: VisionFrameSource): void {
@@ -271,13 +278,15 @@ export class MaskPipeline {
     const image = this.lastImage;
     if (!image) return this.lumaThreshold;
 
-    const { width } = this.grid;
+    const { width, height } = this.grid;
     const hist = new Uint32Array(256);
     let total = 0;
 
     for (let y = this.safe.minY; y <= this.safe.maxY; y += 1) {
+      // image.data is Canvas2D top-down whereas safe.minY..safe.maxY is lattice bottom-up.
+      const srcY = height - 1 - y;
       for (let x = this.safe.minX; x <= this.safe.maxX; x += 1) {
-        const offset = (y * width + x) * 4;
+        const offset = (srcY * width + x) * 4;
         const luma =
           0.299 * image.data[offset] +
           0.587 * image.data[offset + 1] +
@@ -295,7 +304,7 @@ export class MaskPipeline {
     let weightBackground = 0;
     let sumBackground = 0;
     let bestThreshold = this.lumaThreshold;
-    let bestVariance = -1;
+    let bestVariance = 0;
 
     for (let threshold = 0; threshold < 256; threshold += 1) {
       weightBackground += hist[threshold];
@@ -314,9 +323,14 @@ export class MaskPipeline {
       }
     }
 
-    this.lumaThreshold = bestThreshold;
+    if (bestVariance > 0) {
+      this.lumaThreshold = bestThreshold;
+    }
     this.mode = 'silhouette';
-    return bestThreshold;
+    this.ema.fill(0);
+    this.hysteresis.fill(0);
+    this.analyzer.reset();
+    return this.lumaThreshold;
   }
 
   process(): MaskFrameResult {

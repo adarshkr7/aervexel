@@ -17,7 +17,8 @@ void main() {
   float maxNuT = 0.0;
   for (int y = 0; y < 4; y++) {
     for (int x = 0; x < 4; x++) {
-      ivec2 q = min(base + ivec2(x, y), uSrcSize - 1);
+      ivec2 q = base + ivec2(x, y);
+      if (q.x >= uSrcSize.x || q.y >= uSrcSize.y) continue;
       vec4 v = texelFetch(uSrc, q, 0);
       sum += v.xyz;
       maxNuT = max(maxNuT, v.w);

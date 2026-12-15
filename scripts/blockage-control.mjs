@@ -9,37 +9,66 @@
  * not a validated blockage correction.
  */
 
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
-const files = [
-  'docs/measurements/cylinder-d33-re158.summary.json',
-  'docs/measurements/cylinder-d24-re120.summary.json',
-  'docs/measurements/cylinder-d16-re81.summary.json',
-];
+const cliArgs = process.argv.slice(2);
+const outFlagIdx = cliArgs.indexOf('--out');
+const outPath =
+  outFlagIdx !== -1 && cliArgs[outFlagIdx + 1]
+    ? cliArgs[outFlagIdx + 1]
+    : 'docs/measurements/cylinder-blockage-control.json';
+const inputArgs = cliArgs.filter(
+  (_, i) => i !== outFlagIdx && i !== outFlagIdx + 1,
+);
+
+const files =
+  inputArgs.length > 0
+    ? inputArgs
+    : [
+        'docs/measurements/cylinder-d33-re158.summary.json',
+        'docs/measurements/cylinder-d24-re120.summary.json',
+        'docs/measurements/cylinder-d16-re81.summary.json',
+      ];
+
+for (const file of files) {
+  if (!existsSync(file)) {
+    console.error(`Missing measurement summary: ${file}`);
+    process.exit(1);
+  }
+}
 
 const rows = files.map((file) => {
   const summary = JSON.parse(readFileSync(file, 'utf8'));
-  const beta = summary.model.blockagePct / 100;
-  const measured = summary.strouhal.measured;
-  const reference = summary.strouhal.roshkoUnbounded;
+  const blockagePct = Number(summary.model?.blockagePct);
+  const measured = Number(summary.strouhal?.measured);
+  const reference = Number(summary.strouhal?.roshkoUnbounded);
+  if (
+    !Number.isFinite(blockagePct) ||
+    !Number.isFinite(measured) ||
+    !Number.isFinite(reference) ||
+    reference <= 0
+  ) {
+    console.error(`Invalid Strouhal/blockage metrics in ${file}`);
+    process.exit(1);
+  }
   return {
     file,
     diameterCells: summary.model.diameterCells,
-    blockagePct: summary.model.blockagePct,
+    blockagePct,
     reynolds: summary.model.reynolds,
     stMeasured: measured,
     stRoshko: reference,
     ratio: measured / reference,
     excessPct: ((measured - reference) / reference) * 100,
-    cycles: summary.spectral.cycles,
-    snrDb: summary.spectral.snrDb,
+    cycles: summary.spectral?.cycles ?? 0,
+    snrDb: summary.spectral?.snrDb ?? 0,
   };
 });
 
 // Least squares for excess = a + b * blockage.
 const n = rows.length;
-const meanX = rows.reduce((sum, row) => sum + row.blockagePct / 100, 0) / n;
-const meanY = rows.reduce((sum, row) => sum + row.excessPct, 0) / n;
+const meanX = rows.reduce((sum, row) => sum + row.blockagePct / 100, 0) / Math.max(n, 1);
+const meanY = rows.reduce((sum, row) => sum + row.excessPct, 0) / Math.max(n, 1);
 let sxx = 0;
 let sxy = 0;
 for (const row of rows) {
@@ -61,7 +90,7 @@ const output = {
   zeroBlockageExtrapolatedRatio: 1 + intercept / 100,
 };
 
-const fmt = (value, digits = 3) => value.toFixed(digits);
+const fmt = (value, digits = 3) => (Number.isFinite(value) ? value.toFixed(digits) : 'n/a');
 console.log('D cells  blockage  Re      St(meas)  St(Roshko)  excess   cycles  SNR');
 for (const row of rows) {
   console.log(
@@ -75,7 +104,4 @@ console.log(
   `\nexcess ≈ ${fmt(intercept, 1)}% + ${fmt(slope, 1)} × blockage; ` +
     `zero-blockage extrapolation ${fmt(100 * output.zeroBlockageExtrapolatedRatio, 1)}% of Roshko`,
 );
-writeFileSync(
-  'docs/measurements/cylinder-blockage-control.json',
-  `${JSON.stringify(output, null, 2)}\n`,
-);
+writeFileSync(outPath, `${JSON.stringify(output, null, 2)}\n`);

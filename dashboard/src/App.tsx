@@ -24,7 +24,7 @@ import {
   parseSvgContour,
   type Point2D,
 } from './engine/geometryImport';
-import { safeZoneFor, type BodyPlacement } from './engine/presets';
+import { cylinderDiameterFor, safeZoneFor, type BodyPlacement } from './engine/presets';
 import { MaskPipeline } from './vision/MaskPipeline';
 import {
   smoothSilhouette,
@@ -382,7 +382,9 @@ export default function App() {
   const [activeLabPreset, setActiveLabPreset] = useState<LabPresetId | null>(URL_OPTIONS.labPreset);
   const [nacaCode, setNacaCode] = useState<string>(URL_OPTIONS.nacaCode);
   const [plateAngle, setPlateAngle] = useState(URL_OPTIONS.plateAngle);
-  const [cylinderDiameter, setCylinderDiameter] = useState(URL_OPTIONS.cylinderDiameter ?? 32);
+  const [cylinderDiameter, setCylinderDiameter] = useState(
+    URL_OPTIONS.cylinderDiameter ?? cylinderDiameterFor(GRID_PRESETS[URL_OPTIONS.grid]),
+  );
   const [inletSpeed, setInletSpeed] = useState<number>(URL_OPTIONS.inletSpeed);
   const [tau0, setTau0] = useState<number>(URL_OPTIONS.tau0);
   const [lesMode, setLesMode] = useState<LesMode>(URL_OPTIONS.lesMode);
@@ -500,6 +502,14 @@ export default function App() {
         lesMode,
         fixedSubsteps: URL_OPTIONS.substeps,
         onTelemetry: setSnapshot,
+        onDeviceLost: (reason) => {
+          if (cancelled) return;
+          setVisionError(
+            `WebGPU device lost (${reason}). Switched to the WebGL2 backend to keep the tunnel running.`,
+          );
+          setGridId((prev) => (prev === 'ultra' ? 'fine' : prev));
+          setBackendKind('webgl2-mrt');
+        },
       })
         .then((gpuEngine) => {
           if (cancelled) {
@@ -698,7 +708,7 @@ export default function App() {
       setCalibrating(active.isCalibrating());
       setCalibrationProgress(active.calibrationProgress());
       paintPip(active);
-      if (frozenRef.current) return;
+      if (frozenRef.current || engineNow.isPaused()) return;
 
       const grid = engineNow.getGrid();
       const frame = active.getFrameCanvas();
@@ -871,10 +881,13 @@ export default function App() {
     (next: GridPresetId) => {
       resetCaptureState();
       bodyPlacementRef.current = null;
+      const nextGrid = GRID_PRESETS[next];
+      const nextDiameter = cylinderDiameterFor(nextGrid);
       setGridId(next);
+      setCylinderDiameter(nextDiameter);
       const engine = engineRef.current;
       if (!engine) return;
-      engine.setGrid(GRID_PRESETS[next]);
+      engine.setGrid(nextGrid);
       if (isVisionScene(scene)) {
         engine.clearMask();
         setVisionNonce((value) => value + 1);
@@ -882,7 +895,7 @@ export default function App() {
         applyScene(
           engine,
           scene,
-          cylinderDiameter,
+          nextDiameter,
           plateAngle,
           nacaCode,
           null,
@@ -890,7 +903,7 @@ export default function App() {
         );
       }
     },
-    [cylinderDiameter, nacaCode, plateAngle, resetCaptureState, scene],
+    [nacaCode, plateAngle, resetCaptureState, scene],
   );
 
   const handleApplyLabPreset = useCallback(
@@ -1010,12 +1023,10 @@ export default function App() {
   }, []);
 
   const togglePause = useCallback(() => {
-    setPaused((previous) => {
-      const next = !previous;
-      engineRef.current?.setPaused(next);
-      return next;
-    });
-  }, []);
+    const next = !paused;
+    setPaused(next);
+    engineRef.current?.setPaused(next);
+  }, [paused]);
 
   const toggleSnap = useCallback(() => {
     const next = !frozenRef.current;
@@ -1055,20 +1066,16 @@ export default function App() {
   }, []);
 
   const toggleGrid = useCallback(() => {
-    setGridVisible((previous) => {
-      const next = !previous;
-      engineRef.current?.setGridVisible(next);
-      return next;
-    });
-  }, []);
+    const next = !gridVisible;
+    setGridVisible(next);
+    engineRef.current?.setGridVisible(next);
+  }, [gridVisible]);
 
   const toggleParticles = useCallback(() => {
-    setParticlesEnabled((previous) => {
-      const next = !previous;
-      engineRef.current?.setParticlesEnabled(next);
-      return next;
-    });
-  }, []);
+    const next = !particlesEnabled;
+    setParticlesEnabled(next);
+    engineRef.current?.setParticlesEnabled(next);
+  }, [particlesEnabled]);
 
   const handleShare3DParams = useCallback((params: ShareParams3D) => {
     share3DRef.current = params;
@@ -1101,6 +1108,8 @@ export default function App() {
   const calibrate = useCallback(() => {
     const pipeline = pipelineRef.current;
     if (!pipeline) return;
+    frozenRef.current = false;
+    setSnapFrozen(false);
     const element = pipeline.getSource().element;
     if (element instanceof HTMLVideoElement) {
       void element.play().catch(() => undefined);
@@ -1431,12 +1440,10 @@ export default function App() {
   }, []);
 
   const handleCycleLesMode = useCallback(() => {
-    setLesMode((prev) => {
-      const next: LesMode = prev === 'auto' ? 'on' : prev === 'on' ? 'off' : 'auto';
-      engineRef.current?.setLesMode(next);
-      return next;
-    });
-  }, []);
+    const next: LesMode = lesMode === 'auto' ? 'on' : lesMode === 'on' ? 'off' : 'auto';
+    setLesMode(next);
+    engineRef.current?.setLesMode(next);
+  }, [lesMode]);
 
   const handleSmagorinskyCs = useCallback((cs: number) => {
     setSmagorinskyCs(cs);
@@ -1448,20 +1455,16 @@ export default function App() {
   }, []);
 
   const handleToggleMrt = useCallback(() => {
-    setMrtEnabled((prev) => {
-      const next = !prev;
-      engineRef.current?.setMrtEnabled(next);
-      return next;
-    });
-  }, []);
+    const next = !mrtEnabled;
+    setMrtEnabled(next);
+    engineRef.current?.setMrtEnabled(next);
+  }, [mrtEnabled]);
 
   const handleToggleWallMode = useCallback(() => {
-    setWallMode((prev) => {
-      const next: WallMode = prev === 'curved-ibb' ? 'halfway-bb' : 'curved-ibb';
-      engineRef.current?.setWallMode(next);
-      return next;
-    });
-  }, []);
+    const next: WallMode = wallMode === 'curved-ibb' ? 'halfway-bb' : 'curved-ibb';
+    setWallMode(next);
+    engineRef.current?.setWallMode(next);
+  }, [wallMode]);
 
   const handleToggleBackend = useCallback(() => {
     const next: SolverBackendKind =
@@ -1481,16 +1484,14 @@ export default function App() {
   }, [backendKind, gridId, scene, webGpuInfo]);
 
   const handleToggleWakeRake = useCallback(() => {
-    setWakeRakeEnabled((prev) => {
-      const next = !prev;
-      engineRef.current?.setWakeRake(next, wakeRakeXNorm);
-      if (next) {
-        setAnalysisTab('wake');
-        engineRef.current?.setSurfaceCpEnabled(false);
-      }
-      return next;
-    });
-  }, [wakeRakeXNorm]);
+    const next = !wakeRakeEnabled;
+    setWakeRakeEnabled(next);
+    engineRef.current?.setWakeRake(next, wakeRakeXNorm);
+    if (next) {
+      setAnalysisTab('wake');
+      engineRef.current?.setSurfaceCpEnabled(false);
+    }
+  }, [wakeRakeEnabled, wakeRakeXNorm]);
 
   const handleWakeRakeXChange = useCallback(
     (xNorm: number) => {
@@ -1674,7 +1675,7 @@ export default function App() {
 
   useEffect(() => {
     const plan = sweepPlanRef.current;
-    if (!sweepKind || !plan || !snapshot) return;
+    if (paused || !sweepKind || !plan || !snapshot) return;
 
     const elapsedMs = Date.now() - plan.pointStartedAt;
     // Wait long enough after flush() that stale telemetry from the prior step is cleared.
@@ -1712,7 +1713,7 @@ export default function App() {
       setSweepKind(null);
       setSweepProgressLabel(null);
     }
-  }, [applySweepStep, snapshot, sweepKind]);
+  }, [applySweepStep, paused, snapshot, sweepKind]);
 
   const handleExportSweepCsv = useCallback(() => {
     const effectiveKind = sweepKind ?? lastSweepKind;
@@ -1845,7 +1846,7 @@ export default function App() {
     anchor.download = `aervexel-${scene}-${snapshot?.steps ?? 0}.csv`;
     anchor.click();
     URL.revokeObjectURL(url);
-  }, [gridId, inletSpeed, lesMode, mrtEnabled, scene, snapshot, tau0]);
+  }, [gridId, inletSpeed, lesMode, mrtEnabled, scene, snapshot, tau0, wallMode]);
 
   const handleExportReport = useCallback(() => {
     const engine = engineRef.current;
@@ -1861,6 +1862,7 @@ export default function App() {
         labPreset: activeLabPreset,
         grid: snap.grid,
         backend: snap.backendKind,
+        wallMode: snap.wallMode,
         solver: snap.mrtEnabled ? 'D2Q9-MRT' : 'D2Q9-BGK',
         lesMode: snap.lesMode,
         lesActive: snap.smagorinskyEnabled,
@@ -2141,6 +2143,7 @@ export default function App() {
             setPaused(false);
           }}
           paused={paused}
+          onResume={() => setPaused(false)}
           flushNonce={flushNonce3D}
           fullscreen={fullscreen3D}
           onToggleFullscreen={() => setFullscreen3D((previous) => !previous)}

@@ -46,7 +46,10 @@ async function getOcctRuntime() {
     return initFn({
       locateFile: (file: string) => `/wasm/${file}`,
     });
-  })();
+  })().catch((err) => {
+    occtRuntimePromise = null;
+    throw err;
+  });
   return occtRuntimePromise;
 }
 
@@ -62,10 +65,10 @@ function finalizeGeometries(
   let totalVerts = 0;
   const nonIndexedParts: THREE.BufferGeometry[] = [];
   for (const geom of geometries) {
-    const flat = geom.index ? geom.toNonIndexed() : geom;
-    if (!flat.getAttribute('normal')) {
-      flat.computeVertexNormals();
+    if (!geom.getAttribute('normal')) {
+      geom.computeVertexNormals();
     }
+    const flat = geom.index ? geom.toNonIndexed() : geom;
     const pos = flat.getAttribute('position') as THREE.BufferAttribute | undefined;
     if (!pos || pos.count < 3) {
       if (flat !== geom) flat.dispose();
@@ -101,13 +104,25 @@ function finalizeGeometries(
       const x = pos.getX(i);
       const y = pos.getY(i);
       const z = pos.getZ(i);
+      if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) {
+        for (const p of nonIndexedParts) p.dispose();
+        throw new Error(`Mesh "${name}" contains non-finite vertex coordinates.`);
+      }
       rawPos[cursor * 3 + 0] = x;
       rawPos[cursor * 3 + 1] = y;
       rawPos[cursor * 3 + 2] = z;
       if (norm) {
-        normals[cursor * 3 + 0] = norm.getX(i);
-        normals[cursor * 3 + 1] = norm.getY(i);
-        normals[cursor * 3 + 2] = norm.getZ(i);
+        const nx = norm.getX(i);
+        const ny = norm.getY(i);
+        const nz = norm.getZ(i);
+        const nLen = Math.hypot(nx, ny, nz);
+        if (nLen > 1e-8 && Number.isFinite(nLen)) {
+          normals[cursor * 3 + 0] = nx / nLen;
+          normals[cursor * 3 + 1] = ny / nLen;
+          normals[cursor * 3 + 2] = nz / nLen;
+        } else {
+          normals[cursor * 3 + 1] = 1;
+        }
       } else {
         normals[cursor * 3 + 1] = 1;
       }
@@ -172,7 +187,22 @@ function collectObjectMeshes(root: THREE.Object3D): THREE.BufferGeometry[] {
     if (obj instanceof THREE.Mesh && obj.geometry instanceof THREE.BufferGeometry) {
       const cloned = obj.geometry.clone();
       cloned.applyMatrix4(obj.matrixWorld);
+      if (obj.matrixWorld.determinant() < 0 && cloned.index === null) {
+        // Flip triangle winding on negative-scale world transforms before normal calculation
+        const pos = cloned.getAttribute('position') as THREE.BufferAttribute | undefined;
+        if (pos) {
+          for (let i = 0; i + 2 < pos.count; i += 3) {
+            const x1 = pos.getX(i + 1);
+            const y1 = pos.getY(i + 1);
+            const z1 = pos.getZ(i + 1);
+            pos.setXYZ(i + 1, pos.getX(i + 2), pos.getY(i + 2), pos.getZ(i + 2));
+            pos.setXYZ(i + 2, x1, y1, z1);
+          }
+          pos.needsUpdate = true;
+        }
+      }
       geoms.push(cloned);
+      obj.geometry.dispose();
     }
   });
   return geoms;

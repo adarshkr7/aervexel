@@ -93,11 +93,13 @@ export function evaluateTelemetryState(params: {
   let evalSamples: readonly SettledForceSample[] = [];
   let observedPeriods = 0;
 
+  const transientFloor = Math.min(8.0, requiredConvectiveTime * 0.45);
   const spectral = analyzeSpectrum(
     recentForces,
     chord,
     u0,
     hasContour && !stats.touchesBorder && pastTimeGate,
+    transientFloor,
   );
 
   if (!hasContour) {
@@ -105,16 +107,26 @@ export function evaluateTelemetryState(params: {
   } else if (stats.touchesBorder) {
     regimeState = 'open-contour';
   } else if (videoActive) {
-    evalSamples = settledHistory.slice(-profile.settledWindowSamples);
-    const metrics = computeWindowMetrics(evalSamples);
-    if (pastTimeGate && evalSamples.length >= profile.settledMinSamples) {
-      settled = true;
-      regimeState = spectral.strouhal !== null && metrics.clRms >= 0.015 ? 'shedding' : 'steady';
+    const window = settledHistory.slice(-profile.settledWindowSamples);
+    if (pastTimeGate && window.length >= profile.settledMinSamples) {
+      const mid = Math.floor(window.length / 2);
+      const m1 = computeWindowMetrics(window.slice(0, mid));
+      const m2 = computeWindowMetrics(window.slice(mid));
+      const mAll = computeWindowMetrics(window);
+      const cdDrift = Math.abs(m2.cd - m1.cd) / Math.max(Math.abs(mAll.cd), 0.2);
+      const clDrift = Math.abs(m2.cl - m1.cl);
+      const rmsDrift = Math.abs(m2.clRms - m1.clRms) / Math.max(mAll.clRms, 0.04);
+      const isShedding = spectral.strouhal !== null && mAll.clRms >= 0.015;
+      if (isShedding ? cdDrift < 0.06 && rmsDrift < 0.18 : cdDrift < 0.035 && clDrift < 0.025) {
+        settled = true;
+        evalSamples = window;
+        regimeState = isShedding ? 'shedding' : 'steady';
+      }
     }
   } else {
-    const transientFloor = Math.min(8.0, requiredConvectiveTime * 0.45);
     const filtered = settledHistory.filter((s) => s.convectiveTime >= transientFloor);
     const pool = filtered.length >= 16 ? filtered : settledHistory;
+    const minCrossings = Math.max(3, Math.min(profile.minSheddingPeriods + 1, 4));
 
     if (spectral.strouhal !== null && pool.length >= 32) {
       const poolMean = computeWindowMetrics(pool);
@@ -124,13 +136,12 @@ export function evaluateTelemetryState(params: {
         poolMean.cl,
         band,
       );
-      if (crossings.length >= profile.minSheddingPeriods + 1) {
+      if (crossings.length >= minCrossings) {
         const endIdx = crossings[crossings.length - 1];
         const startCrossingIdx = Math.max(0, crossings.length - 6);
         const startIdx = crossings[startCrossingIdx];
         observedPeriods = crossings.length - 1 - startCrossingIdx;
         const cycleSlice = pool.slice(startIdx, endIdx + 1);
-        evalSamples = cycleSlice;
         const mid = Math.floor(cycleSlice.length / 2);
         const m1 = computeWindowMetrics(cycleSlice.slice(0, mid));
         const m2 = computeWindowMetrics(cycleSlice.slice(mid));
@@ -139,6 +150,7 @@ export function evaluateTelemetryState(params: {
         const rmsDrift = Math.abs(m2.clRms - m1.clRms) / Math.max(mAll.clRms, 0.04);
         if (pastTimeGate && mAll.clRms >= 0.015 && cdDrift < 0.06 && rmsDrift < 0.15) {
           settled = true;
+          evalSamples = cycleSlice;
           regimeState = 'shedding';
         }
       }
@@ -146,7 +158,6 @@ export function evaluateTelemetryState(params: {
 
     if (!settled && pool.length >= profile.settledMinSamples) {
       const steadyTail = pool.slice(-20);
-      evalSamples = steadyTail;
       if (pastTimeGate && steadyTail.length >= profile.settledMinSamples) {
         const mid = Math.floor(steadyTail.length / 2);
         const m1 = computeWindowMetrics(steadyTail.slice(0, mid));
@@ -157,6 +168,7 @@ export function evaluateTelemetryState(params: {
         const wakeNotAmplifying = m2.clRms <= Math.max(m1.clRms * 1.25, 0.0025);
         if (mAll.clRms < 0.015 && cdDrift < 0.025 && clDrift < 0.015 && wakeNotAmplifying) {
           settled = true;
+          evalSamples = steadyTail;
           regimeState = 'steady';
         }
       }

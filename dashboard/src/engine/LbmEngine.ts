@@ -534,6 +534,7 @@ export class LbmEngine implements ISolverBackend {
     this.settleSteps = 0;
     this.settledHistory = [];
     this.recentForces = [];
+    this.res.reducer.reset();
     this.armPerturbation();
   }
 
@@ -542,6 +543,7 @@ export class LbmEngine implements ISolverBackend {
     this.settleSteps = 0;
     this.settledHistory = [];
     this.recentForces = [];
+    this.res.reducer.reset();
     this.armPerturbation();
   }
 
@@ -550,6 +552,7 @@ export class LbmEngine implements ISolverBackend {
     this.settleSteps = 0;
     this.settledHistory = [];
     this.recentForces = [];
+    this.res.reducer.reset();
   }
 
   setWallMode(mode: WallMode): void {
@@ -557,6 +560,7 @@ export class LbmEngine implements ISolverBackend {
     this.settleSteps = 0;
     this.settledHistory = [];
     this.recentForces = [];
+    this.res.reducer.reset();
   }
 
   setWakeRake(enabled: boolean, xNorm?: number): void {
@@ -576,6 +580,7 @@ export class LbmEngine implements ISolverBackend {
     this.settleSteps = 0;
     this.settledHistory = [];
     this.recentForces = [];
+    this.res.reducer.reset();
   }
 
   setSmagorinskyEnabled(enabled: boolean): void {
@@ -587,6 +592,7 @@ export class LbmEngine implements ISolverBackend {
     this.settleSteps = 0;
     this.settledHistory = [];
     this.recentForces = [];
+    this.res.reducer.reset();
   }
 
   setParticlesEnabled(enabled: boolean): void {
@@ -670,9 +676,15 @@ export class LbmEngine implements ISolverBackend {
 
     const previousMask = this.currMask;
     const previousGrid = this.grid;
+    const previousRes = this.res;
     const hadMask = previousMask.some((value) => value !== 0);
 
-    this.disposeResources(this.res);
+    // Allocate replacement GPU resources before disposing old ones so allocation
+    // failure leaves the active grid intact.
+    const nextRes = this.createResources(grid);
+    this.disposeResources(previousRes);
+    this.res = nextRes;
+
     this.grid = grid;
     this.safe = safeZoneFor(grid);
     const total = grid.width * grid.height;
@@ -704,7 +716,6 @@ export class LbmEngine implements ISolverBackend {
     }
 
     this.resizeDisplay();
-    this.res = this.createResources(grid);
     this.resetFields();
     this.warmupFrames = 0;
   }
@@ -959,16 +970,19 @@ export class LbmEngine implements ISolverBackend {
     const samples = this.forceTrace;
     const chord = Math.max(this.maskStats.chordLength, 1);
 
-    // Recover the actual readback spacing from the data, then fall back to the
+    // Recover the actual readback spacing from the full trace, then fall back to the
     // configured cadence if fewer than two samples exist.
     let sampleIntervalSteps = 0;
     if (samples.length >= 2) {
       const diffs: number[] = [];
-      for (let index = 1; index < Math.min(samples.length, 32); index += 1) {
-        diffs.push(samples[index].steps - samples[index - 1].steps);
+      for (let index = 1; index < samples.length; index += 1) {
+        const d = samples[index].steps - samples[index - 1].steps;
+        if (d > 0) diffs.push(d);
       }
-      diffs.sort((a, b) => a - b);
-      sampleIntervalSteps = diffs[Math.floor(diffs.length / 2)];
+      if (diffs.length > 0) {
+        diffs.sort((a, b) => a - b);
+        sampleIntervalSteps = diffs[Math.floor(diffs.length / 2)];
+      }
     }
     if (!(sampleIntervalSteps > 0)) {
       sampleIntervalSteps = this.substeps * PHYSICS.fallbackForceIntervalFrames;
@@ -1097,7 +1111,12 @@ export class LbmEngine implements ISolverBackend {
     }
 
     if (doForce) {
-      const immediate = this.res.reducer.submit(this.res.forceTex, this.steps + substeps);
+      const immediate = this.res.reducer.submit(this.res.forceTex, this.steps + substeps, {
+        settleSteps: this.settleSteps + substeps,
+        inletSpeed: this.inletSpeed,
+        chord: Math.max(this.maskStats.chordLength, 1),
+        front: Math.max(this.maskStats.frontalHeight, 1),
+      });
       if (immediate) this.consumeForceSample(immediate);
     }
 
@@ -1120,13 +1139,15 @@ export class LbmEngine implements ISolverBackend {
 
     const stats = this.maskStats;
     if (stats.areaPx > 0) {
-      const q = 0.5 * this.inletSpeed * this.inletSpeed;
+      const u0 = sample.meta?.inletSpeed ?? this.inletSpeed;
+      const front = sample.meta?.front ?? Math.max(stats.frontalHeight, 1);
+      const chord = sample.meta?.chord ?? Math.max(stats.chordLength, 1);
+      const sampleSettleSteps = sample.meta?.settleSteps ?? this.settleSteps;
+      const q = 0.5 * u0 * u0;
       const hasFlow = q > 1e-10;
-      const front = Math.max(stats.frontalHeight, 1);
-      const chord = Math.max(stats.chordLength, 1);
       const cd = hasFlow ? sample.fx / (q * front) : 0;
       const cl = hasFlow ? sample.fy / (q * chord) : 0;
-      const convectiveTime = (this.settleSteps * this.inletSpeed) / chord;
+      const convectiveTime = (sampleSettleSteps * u0) / chord;
 
       this.recentForces.push({
         steps: sample.steps,

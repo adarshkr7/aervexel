@@ -209,16 +209,16 @@
               <tr>
                 <td>Grid Resolutions</td>
                 <td>
-                  <code>256×128 Fast</code> · <code>384×192 Standard</code> ·
-                  <code>512×256 Fine (Default)</code> · <code>768×384 WebGPU</code>
+                  <code>256×128 Fast</code> · <code>384×192 Standard (Default)</code> ·
+                  <code>512×256 Fine</code> · <code>768×384 WebGPU</code>
                 </td>
               </tr>
               <tr>
                 <td>Inlet &amp; Outlet</td>
                 <td>
-                  Zou-He velocity inlet with smooth 100-step cosine startup ramp; zero-gradient
-                  convective outlet paired with a 16-cell quadratic viscous sponge layer
-                  (<code>τ_max = 1.6</code>) to eliminate wave reflections.
+                  Zou-He velocity inlet with smooth 100-step cosine startup ramp; Zou-He
+                  fixed-density pressure outlet (<code>ρ = 1.0</code>) paired with a 16-cell
+                  quadratic viscous sponge layer (<code>τ_max = 1.6</code>) to damp reflections.
                 </td>
               </tr>
               <tr>
@@ -235,7 +235,7 @@
                   Toggle <strong>MRT</strong> (Multi-Relaxation-Time) vs. single-relaxation BGK, and
                   set wall-safe <strong>Smagorinsky LES</strong> to <code>Auto</code> (engages above
                   <code>Re ≥ 190</code>), <code>On</code>, or <code>Off</code> with tunable
-                  <code>C_s</code> (<code>0.08–0.24</code>).
+                  <code>C_s</code> (<code>2D: 0.10–0.18</code>, <code>3D: 0.08–0.22</code>).
                 </td>
               </tr>
               <tr>
@@ -263,9 +263,9 @@
           <h2>Full 3D aerodynamics with CAD import and volumetric slicing.</h2>
           <p>
             Click <strong>3D CAD Tunnel</strong> in the top bar (or open
-            <code>/dashboard/?tunnel=3d</code>) on a WebGPU-capable browser to launch the
+            <code>/dashboard/?mode=3d</code>) on a WebGPU-capable browser to launch the
             <strong>D3Q19 Regularized / Recursive-Regularized (RR-LBM)</strong> solver using
-            an A-A In-Place memory layout with optional <code>f16</code> storage optimization.
+            an A-A In-Place <code>f32</code> storage layout.
           </p>
           <ul>
             <li>
@@ -282,7 +282,7 @@
             <li>
               <strong>3D Transform &amp; Ground Effect:</strong> Adjust Pitch (Angle of Attack
               <code>α</code>), Yaw (Sideslip <code>β</code>), Roll, Model Scale
-              (<code>0.15–0.65</code> of tunnel height), and toggle <code>Free-Air</code> vs.
+              (<code>0.18–0.82</code> of tunnel height), and toggle <code>Free-Air</code> vs.
               <code>Moving Ground</code> (belt floor with tunable ground clearance).
             </li>
             <li>
@@ -330,7 +330,7 @@
               </tr>
               <tr>
                 <td>Smagorinsky C<sub>s</sub></td>
-                <td><code>0.08–0.24</code> (default <code>0.12</code>)</td>
+                <td>2D: <code>0.10–0.18</code> · 3D: <code>0.08–0.22</code> (default <code>0.12</code>)</td>
                 <td>
                   Subgrid-scale eddy viscosity constant when LES is active. Increase slightly if high-Re
                   bluff wakes show checkerboard oscillations.
@@ -451,7 +451,7 @@
                 <th>Example Values</th>
               </tr>
               <tr>
-                <td><code>?tunnel=</code></td>
+                <td><code>?mode=</code></td>
                 <td><code>2d</code> (default) or <code>3d</code></td>
               </tr>
               <tr>

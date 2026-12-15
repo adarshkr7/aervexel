@@ -66,7 +66,8 @@ export class ContourAnalyzer {
     let nextLabel = 1;
     let largestLabel = 0;
     let largestArea = 0;
-    let componentCount = 0;
+    let validComponentCount = 0;
+    let rawComponentCount = 0;
     let totalSolid = 0;
     const multiLabels = multiElement ? new Set<number>() : null;
 
@@ -75,6 +76,7 @@ export class ContourAnalyzer {
 
       const label = nextLabel;
       nextLabel += 1;
+      rawComponentCount += 1;
       let head = 0;
       let tail = 0;
       this.queue[tail++] = seed;
@@ -119,7 +121,7 @@ export class ContourAnalyzer {
 
       totalSolid += size;
       if (size >= MIN_COMPONENT_PX) {
-        componentCount += 1;
+        validComponentCount += 1;
         if (size > largestArea) {
           largestArea = size;
           largestLabel = label;
@@ -129,6 +131,14 @@ export class ContourAnalyzer {
         }
       }
     }
+
+    const keptComponentCount = filterComponents
+      ? multiLabels && multiLabels.size > 0
+        ? multiLabels.size
+        : largestLabel !== 0
+          ? 1
+          : 0
+      : rawComponentCount;
 
     const hasForeground = filterComponents
       ? multiLabels
@@ -140,7 +150,7 @@ export class ContourAnalyzer {
       const stats: MaskStats = {
         ...EMPTY_STATS,
         maskIoUDelta: delta,
-        componentCount,
+        componentCount: validComponentCount,
         updatedAtMs: performance.now(),
       };
       return { mask: this.kept, stats };
@@ -229,7 +239,7 @@ export class ContourAnalyzer {
       blockagePct: (frontalHeight / height) * 100,
       touchesBorder,
       maskIoUDelta: this.iouDelta(),
-      componentCount,
+      componentCount: keptComponentCount,
       updatedAtMs: performance.now(),
     };
 

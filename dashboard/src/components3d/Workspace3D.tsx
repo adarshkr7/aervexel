@@ -118,7 +118,7 @@ function read3DUrlInit() {
   const u0Param = params.get('u0');
   const u0Raw = u0Param !== null ? Number(u0Param) : NaN;
   const inletSpeed =
-    Number.isFinite(u0Raw) && u0Raw >= 0 && u0Raw <= 0.14 ? u0Raw : defs.inletSpeed;
+    Number.isFinite(u0Raw) && u0Raw >= 0 && u0Raw <= 0.24 ? u0Raw : defs.inletSpeed;
 
   const tauParam = params.get('tau');
   const tauRaw = tauParam !== null ? Number(tauParam) : NaN;
@@ -137,10 +137,10 @@ function read3DUrlInit() {
     return Number.isFinite(value) && value >= min && value <= max ? value : null;
   };
 
-  const yawDeg = numParam('yaw', -30, 30) ?? defs.transform.yawDeg;
-  const rollDeg = numParam('roll', -180, 180) ?? defs.transform.rollDeg;
-  const modelScale = numParam('scale', 0.05, 1.5) ?? defs.transform.modelScale;
-  const groundClearance = numParam('clearance', 0, 40) ?? defs.transform.groundClearance;
+  const yawDeg = numParam('yaw', -25, 25) ?? defs.transform.yawDeg;
+  const rollDeg = numParam('roll', -30, 30) ?? defs.transform.rollDeg;
+  const modelScale = numParam('scale', 0.18, 0.82) ?? defs.transform.modelScale;
+  const groundClearance = numParam('clearance', 1, 14) ?? defs.transform.groundClearance;
 
   const groundParam = params.get('ground');
   const groundMode: GroundMode3D =
@@ -182,6 +182,7 @@ export function Workspace3D({
   onCloseRight,
   onSwitchTo2D,
   paused,
+  onResume,
   flushNonce,
   fullscreen,
   onToggleFullscreen,
@@ -194,6 +195,7 @@ export function Workspace3D({
   readonly onCloseRight: () => void;
   readonly onSwitchTo2D?: () => void;
   readonly paused: boolean;
+  readonly onResume?: () => void;
   readonly flushNonce: number;
   readonly fullscreen: boolean;
   readonly onToggleFullscreen: () => void;
@@ -278,6 +280,11 @@ export function Workspace3D({
       fixedSubsteps: initRef.current.fixedSubsteps,
       onTelemetry: setSnapshot,
       onVisUpdate: setVisFields,
+      onDeviceLost: (reason) => {
+        if (!cancelled) {
+          setBootError(`WebGPU 3D device lost: ${reason}`);
+        }
+      },
     })
       .then((engine) => {
         if (cancelled) {
@@ -354,20 +361,26 @@ export function Workspace3D({
     wallMode,
   ]);
 
-  const status: StatusInfo = snapshot?.settled
+  const status: StatusInfo = paused
     ? {
-        label: snapshot.regimeState === 'shedding' ? 'Settled · Periodic' : 'Settled · Steady',
-        toneClass: 'text-[var(--status-settled)]',
-        dotClass: 'bg-[var(--status-settled)]',
+        label: 'Paused',
+        toneClass: 'text-[var(--text-secondary)]',
+        dotClass: 'bg-[var(--text-muted)]',
       }
-    : {
-        label: `Developing · ${Math.min(
-          99,
-          Math.round(((snapshot?.convectiveTime ?? 0) / Math.max(snapshot?.requiredConvectiveTime ?? 10, 1)) * 100),
-        )}%`,
-        toneClass: 'text-[var(--accent-cobalt-hi)]',
-        dotClass: 'bg-[var(--accent-cobalt-hi)]',
-      };
+    : snapshot?.settled
+      ? {
+          label: snapshot.regimeState === 'shedding' ? 'Settled · Periodic' : 'Settled · Steady',
+          toneClass: 'text-[var(--status-settled)]',
+          dotClass: 'bg-[var(--status-settled)]',
+        }
+      : {
+          label: `Developing · ${Math.min(
+            99,
+            Math.round(((snapshot?.convectiveTime ?? 0) / Math.max(snapshot?.requiredConvectiveTime ?? 10, 1)) * 100),
+          )}%`,
+          toneClass: 'text-[var(--accent-cobalt-hi)]',
+          dotClass: 'bg-[var(--accent-cobalt-hi)]',
+        };
 
   useEffect(() => {
     if (!snapshot) {
@@ -378,7 +391,7 @@ export function Workspace3D({
     const mcps = snapshot.fps > 0 ? (nx * ny * nz * snapshot.substeps * snapshot.fps) / 1_000_000 : null;
     onTopBarSync({ status, fps: snapshot.fps, mcellsPerSec: mcps });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [snapshot]);
+  }, [snapshot, paused]);
 
   const handleSelectPreset = useCallback((id: CadPreset3DId) => {
     const built = createBuiltInCadMesh(id);
@@ -463,6 +476,7 @@ export function Workspace3D({
   }, []);
 
   const handleRefAreaChange = useCallback((next: RefAreaMode3D) => {
+    setBaseline(null);
     setRefAreaMode(next);
     engineRef.current?.setRefAreaMode(next);
   }, []);
@@ -491,12 +505,10 @@ export function Workspace3D({
   }, []);
 
   const handleCycleLes = useCallback(() => {
-    setLesMode((prev) => {
-      const next: LesMode = prev === 'auto' ? 'on' : prev === 'on' ? 'off' : 'auto';
-      engineRef.current?.setLesMode(next);
-      return next;
-    });
-  }, []);
+    const next: LesMode = lesMode === 'auto' ? 'on' : lesMode === 'on' ? 'off' : 'auto';
+    setLesMode(next);
+    engineRef.current?.setLesMode(next);
+  }, [lesMode]);
 
   const handleCsChange = useCallback((val: number) => {
     setSmagorinskyCs(val);
@@ -542,7 +554,7 @@ export function Workspace3D({
 
   useEffect(() => {
     const plan = sweepPlanRef.current;
-    if (!sweepKind || !plan || !snapshot) return;
+    if (paused || !sweepKind || !plan || !snapshot) return;
     const elapsed = Date.now() - plan.startedAt;
     if (elapsed < 1600) return;
 
@@ -777,7 +789,10 @@ export function Workspace3D({
         onTurbulenceChange={handleTurbulenceChange}
         visOverlays={visOverlays}
         onVisOverlaysChange={handleVisOverlaysChange}
-        onFlush={() => engineRef.current?.flush()}
+        onFlush={() => {
+          engineRef.current?.flush();
+          onResume?.();
+        }}
         onPerturb={() => engineRef.current?.perturbWake()}
         sweepKind={sweepKind}
         sweepProgressLabel={sweepProgressLabel}

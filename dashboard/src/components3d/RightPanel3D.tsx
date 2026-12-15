@@ -129,7 +129,7 @@ export function RightPanel3D({
                 <span className="normal-case">C<sub>M,pitch</sub></span>
               </p>
               <p className="telemetry-num mt-0.5 text-xs text-[var(--text-primary)]">
-                {snapshot ? fmtSigned(snapshot.cmPitch, 3) : '—'}
+                {snapshot && settled ? fmtSigned(snapshot.cmPitch, 3) : '—'}
               </p>
             </div>
             <div className="px-2.5 py-2">
@@ -137,7 +137,7 @@ export function RightPanel3D({
                 <span className="normal-case">C<sub>M,yaw</sub></span>
               </p>
               <p className="telemetry-num mt-0.5 text-xs text-[var(--text-primary)]">
-                {snapshot ? fmtSigned(snapshot.cmYaw, 3) : '—'}
+                {snapshot && settled ? fmtSigned(snapshot.cmYaw, 3) : '—'}
               </p>
             </div>
             <div className="px-2.5 py-2">
@@ -145,7 +145,7 @@ export function RightPanel3D({
                 <span className="normal-case">C<sub>M,roll</sub></span>
               </p>
               <p className="telemetry-num mt-0.5 text-xs text-[var(--text-primary)]">
-                {snapshot ? fmtSigned(snapshot.cmRoll, 3) : '—'}
+                {snapshot && settled ? fmtSigned(snapshot.cmRoll, 3) : '—'}
               </p>
             </div>
           </div>

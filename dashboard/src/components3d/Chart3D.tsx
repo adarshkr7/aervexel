@@ -185,7 +185,7 @@ export function Chart3D({
           spectrum.length > 1 ? (
             <>
               <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className="h-full w-full">
-                <line x1={0} y1={h * 0.5} x2={w} y2={h * 0.5} stroke="#111A2B" strokeWidth={1} />
+                <line x1={0} y1={h * 0.5} x2={w} y2={h * 0.5} stroke="rgba(12, 34, 68, 0.12)" strokeWidth={1} />
                 <path
                   d={makePath(spectrum.map((b) => Math.log10(Math.max(b.power, 1e-9))), -7, 0)}
                   fill="none"
@@ -206,7 +206,24 @@ export function Chart3D({
         ) : polar ? (
           <>
             <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className="h-full w-full">
-              <line x1={0} y1={h * 0.5} x2={w} y2={h * 0.5} stroke="#111A2B" strokeWidth={1} />
+              <line
+                x1={0}
+                y1={
+                  h -
+                  4 -
+                  Math.max(0, Math.min(1, (0 - polar.vMin) / Math.max(polar.vMax - polar.vMin, 1e-4))) *
+                    (h - 8)
+                }
+                x2={w}
+                y2={
+                  h -
+                  4 -
+                  Math.max(0, Math.min(1, (0 - polar.vMin) / Math.max(polar.vMax - polar.vMin, 1e-4))) *
+                    (h - 8)
+                }
+                stroke="rgba(12, 34, 68, 0.16)"
+                strokeWidth={1}
+              />
               <path d={polar.pathCl} fill="none" stroke="#10B981" strokeWidth="1.7" />
               <path d={polar.pathCd} fill="none" stroke="#3B82F6" strokeWidth="1.4" />
             </svg>

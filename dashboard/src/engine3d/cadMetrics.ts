@@ -33,8 +33,8 @@ function rasterizeSilhouetteArea(
   spanV: number,
 ): number {
   silGrid.fill(0);
-  const invU = (SIL_RES - 1) / Math.max(spanU, 1e-5);
-  const invV = (SIL_RES - 1) / Math.max(spanV, 1e-5);
+  const invU = SIL_RES / Math.max(spanU, 1e-5);
+  const invV = SIL_RES / Math.max(spanV, 1e-5);
 
   for (let t = 0; t < triCount; t += 1) {
     const i0 = indices[t * 3 + 0] * 3;
@@ -148,16 +148,21 @@ export function transformCadToTunnel(
 
   // Clamp center cleanly into safe tunnel domain [inlet margin .. wake space]
   const rawCenterX = grid.nx * 0.34;
-  const cx = Math.max(
-    10 - minX,
-    Math.min(grid.nx - 24 - maxX, rawCenterX),
-  );
-  const cz = grid.nz * 0.5;
+  const cxMin = 10 - minX;
+  const cxMax = Math.max(cxMin, grid.nx - 24 - maxX);
+  const cx = Math.max(cxMin, Math.min(cxMax, rawCenterX));
+
+  const czMin = 2 - minZ;
+  const czMax = Math.max(czMin, grid.nz - 2 - maxZ);
+  const cz = Math.max(czMin, Math.min(czMax, grid.nz * 0.5));
+
   const minSafeFloorY = groundMode === 'moving-ground' ? 1.5 + transform.groundClearance : 4.0;
+  const cyLower = groundMode === 'moving-ground' ? Math.max(minSafeFloorY - minY, 2.0 - minY) : 4.0 - minY;
+  const cyUpper = Math.max(cyLower, grid.ny - 4.0 - maxY);
   const cy =
     groundMode === 'moving-ground'
-      ? Math.max(minSafeFloorY - minY, 2.0 - minY)
-      : Math.max(4.0 - minY, Math.min(grid.ny - 4.0 - maxY, grid.ny * 0.5 + transform.groundClearance * 0.4));
+      ? Math.min(cyUpper, cyLower)
+      : Math.max(cyLower, Math.min(cyUpper, grid.ny * 0.5 + transform.groundClearance * 0.4));
 
   for (let i = 0; i < vCount; i += 1) {
     positions[i * 3 + 0] += cx;
@@ -165,8 +170,17 @@ export function transformCadToTunnel(
     positions[i * 3 + 2] += cz;
   }
 
-  const gMin: readonly [number, number, number] = [minX + cx, minY + cy, minZ + cz];
-  const gMax: readonly [number, number, number] = [maxX + cx, maxY + cy, maxZ + cz];
+  // Clipped extents inside the fluid domain [1..nx-2, 1..ny-2, 1..nz-2]
+  const gMin: readonly [number, number, number] = [
+    Math.max(1, minX + cx),
+    Math.max(1, minY + cy),
+    Math.max(1, minZ + cz),
+  ];
+  const gMax: readonly [number, number, number] = [
+    Math.min(grid.nx - 2, maxX + cx),
+    Math.min(grid.ny - 2, maxY + cy),
+    Math.min(grid.nz - 2, maxZ + cz),
+  ];
   const spanX = Math.max(gMax[0] - gMin[0], 1e-4);
   const spanY = Math.max(gMax[1] - gMin[1], 1e-4);
   const spanZ = Math.max(gMax[2] - gMin[2], 1e-4);
@@ -194,16 +208,21 @@ export function transformCadToTunnel(
     spanZ,
   );
   const blockagePct = (frontalAreaPx / Math.max(grid.ny * grid.nz, 1)) * 100;
+  const unrotatedChord = Math.max((mesh.boundsMax[0] - mesh.boundsMin[0]) * scaleCells, 1);
 
   return {
     positions,
     normals,
     min: gMin,
     max: gMax,
-    centroid: [cx, cy, cz],
+    centroid: [
+      (gMin[0] + gMax[0]) * 0.5,
+      (gMin[1] + gMax[1]) * 0.5,
+      (gMin[2] + gMax[2]) * 0.5,
+    ],
     frontalAreaPx: Math.max(frontalAreaPx, 1),
     planformAreaPx: Math.max(planformAreaPx, 1),
-    charLengthPx: Math.max(spanX, 1),
+    charLengthPx: unrotatedChord,
     blockagePct,
   };
 }

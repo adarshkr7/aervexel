@@ -25,6 +25,7 @@ export interface VoxelizedTunnel {
   readonly ibbPacked: Uint32Array; // SoA 5 * cellCount u32 words (4 uint8s per word for links 1..18)
   readonly solidCount: number;
   readonly boundaryFluidCount: number;
+  readonly touchesBorder: boolean;
   readonly voxelizeMs: number;
 }
 
@@ -326,23 +327,48 @@ function fillInteriorAxisIntervals(
 ): void {
   if (hits.length === 0) return;
   hits.sort((a, b) => a.t - b.t);
-  // Deduplicate nearly-identical edge hits within 1e-3 lattice units
+  const filtered: RayHit[] = [];
+  for (let i = 0; i < hits.length; i += 1) {
+    const cur = hits[i];
+    if (filtered.length > 0) {
+      const prev = filtered[filtered.length - 1];
+      if (Math.abs(cur.t - prev.t) < 2e-3 && cur.sign === prev.sign) {
+        continue;
+      }
+      if (Math.abs(cur.t - prev.t) < 1e-4 && cur.sign === -prev.sign) {
+        filtered.pop();
+        continue;
+      }
+    }
+    filtered.push(cur);
+  }
+  if (filtered.length < 2) return;
+
+  let netWinding = 0;
+  for (let i = 0; i < filtered.length; i += 1) netWinding += filtered[i].sign;
+
+  if (netWinding !== 0) {
+    // Non-watertight or flipped face along this ray: validate even entry/exit pairs cleanly,
+    // or skip an odd broken ray so the other 2 orthogonal axes determine votes safely.
+    if (filtered.length % 2 !== 0) return;
+    for (let i = 0; i + 1 < filtered.length; i += 2) {
+      const start = Math.max(0, Math.min(axisLen, Math.ceil(filtered[i].t - 0.5)));
+      const end = Math.max(0, Math.min(axisLen, Math.ceil(filtered[i + 1].t - 0.5)));
+      for (let c = start; c < end; c += 1) markInside(c);
+    }
+    return;
+  }
+
   let winding = 0;
   let prevCoord = 0;
-  for (let i = 0; i < hits.length; i += 1) {
-    if (i > 0 && Math.abs(hits[i].t - hits[i - 1].t) < 2e-3 && hits[i].sign === hits[i - 1].sign) {
-      continue;
-    }
-    const nextCoord = Math.max(0, Math.min(axisLen, Math.ceil(hits[i].t - 0.5)));
-    // Orientation-agnostic: an inward-facing (mirrored) mesh accumulates a
-    // negative winding, so the sign must not decide "inside" or the whole body
-    // would voxelize as hollow. Only a zero winding means "outside".
+  for (let i = 0; i < filtered.length; i += 1) {
+    const nextCoord = Math.max(0, Math.min(axisLen, Math.ceil(filtered[i].t - 0.5)));
     if (winding !== 0) {
       for (let c = prevCoord; c < nextCoord; c += 1) {
         markInside(c);
       }
     }
-    winding += hits[i].sign;
+    winding += filtered[i].sign;
     prevCoord = nextCoord;
   }
 }
@@ -490,8 +516,8 @@ export function voxelizeCadToTunnel(
     }
   }
 
-  // Tight conservative surface stamp prevents perforation of thin trailing edges without inflating thick solids.
-  const surfaceRadiusSq = 0.28 * 0.28;
+  // 0.55 cell radius guarantees 6/26-connected closure for thin plates and oblique edges.
+  const surfaceRadiusSq = 0.55 * 0.55;
   for (let t = 0; t < triCount; t += 1) {
     const i0 = indices[t * 3 + 0] * 3;
     const i1 = indices[t * 3 + 1] * 3;
@@ -507,12 +533,12 @@ export function voxelizeCadToTunnel(
     const cy = positions[i2 + 1];
     const cz = positions[i2 + 2];
 
-    const tx0 = Math.max(minX, Math.floor(Math.min(ax, bx, cx) - 0.5));
-    const tx1 = Math.min(maxX, Math.ceil(Math.max(ax, bx, cx) + 0.5));
-    const ty0 = Math.max(minY, Math.floor(Math.min(ay, by, cy) - 0.5));
-    const ty1 = Math.min(maxY, Math.ceil(Math.max(ay, by, cy) + 0.5));
-    const tz0 = Math.max(minZ, Math.floor(Math.min(az, bz, cz) - 0.5));
-    const tz1 = Math.min(maxZ, Math.ceil(Math.max(az, bz, cz) + 0.5));
+    const tx0 = Math.max(minX, Math.floor(Math.min(ax, bx, cx) - 0.6));
+    const tx1 = Math.min(maxX, Math.ceil(Math.max(ax, bx, cx) + 0.6));
+    const ty0 = Math.max(minY, Math.floor(Math.min(ay, by, cy) - 0.6));
+    const ty1 = Math.min(maxY, Math.ceil(Math.max(ay, by, cy) + 0.6));
+    const tz0 = Math.max(minZ, Math.floor(Math.min(az, bz, cz) - 0.6));
+    const tz1 = Math.min(maxZ, Math.ceil(Math.max(az, bz, cz) + 0.6));
 
     for (let z = tz0; z <= tz1; z += 1) {
       for (let y = ty0; y <= ty1; y += 1) {
@@ -541,21 +567,44 @@ export function voxelizeCadToTunnel(
     }
   }
 
+  let touchesBorder =
+    bboxMin[0] < 2 ||
+    bboxMax[0] > nx - 3 ||
+    bboxMax[1] > ny - 2 ||
+    bboxMin[2] < 1 ||
+    bboxMax[2] > nz - 2 ||
+    (groundMode === 'free-air' && bboxMin[1] < 1);
+
   let solidCount = 0;
   for (let z = 0; z < nz; z += 1) {
     for (let y = 0; y < ny; y += 1) {
       for (let x = 0; x < nx; x += 1) {
         const idx = x + nx * (y + ny * z);
+        const isSolid = votes[idx] >= 2 || surfaceStamp[idx] === 1;
         if (x === 0) {
+          if (isSolid) touchesBorder = true;
           flags[idx] = VOXEL_FLAG_INLET;
         } else if (x === nx - 1) {
+          if (isSolid) touchesBorder = true;
           flags[idx] = VOXEL_FLAG_OUTLET;
         } else if (y === ny - 1 || z === 0 || z === nz - 1) {
+          if (isSolid) touchesBorder = true;
           flags[idx] = VOXEL_FLAG_WALL;
         } else if (y === 0) {
+          if (isSolid && groundMode === 'free-air') touchesBorder = true;
           flags[idx] =
             groundMode === 'moving-ground' ? VOXEL_FLAG_MOVING_GROUND : VOXEL_FLAG_WALL;
-        } else if (votes[idx] >= 2 || surfaceStamp[idx] === 1) {
+        } else if (isSolid) {
+          if (
+            x <= 1 ||
+            x >= nx - 2 ||
+            y >= ny - 2 ||
+            z <= 1 ||
+            z >= nz - 2 ||
+            (groundMode === 'free-air' && y <= 1)
+          ) {
+            touchesBorder = true;
+          }
           flags[idx] = VOXEL_FLAG_SOLID;
           solidCount += 1;
         }
@@ -600,7 +649,7 @@ export function voxelizeCadToTunnel(
                 cx / len,
                 cy / len,
                 cz / len,
-                len,
+                len * 1.1,
               );
               const qFrac =
                 hitDist > 0 ? Math.max(0.05, Math.min(1.0, hitDist / len)) : 0.5;
@@ -624,6 +673,7 @@ export function voxelizeCadToTunnel(
     ibbPacked,
     solidCount,
     boundaryFluidCount,
+    touchesBorder,
     voxelizeMs: performance.now() - t0,
   };
 }
