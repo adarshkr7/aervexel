@@ -138,21 +138,21 @@ export function TopBar({
               : 'font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
           }`}
         >
-          <span className="2xl:hidden">2D</span>
-          <span className="hidden 2xl:inline">2D Section</span>
+          <span className="min-[1360px]:hidden">2D</span>
+          <span className="hidden min-[1360px]:inline">2D Section</span>
         </button>
         <button
           type="button"
           onClick={() => onTunnelModeChange('3d')}
           aria-pressed={tunnelMode === '3d'}
-          className={`flex h-7 items-center whitespace-nowrap rounded-full px-2.5 text-[12px] transition-all duration-150 2xl:px-3 ${
+          className={`flex h-7 items-center whitespace-nowrap rounded-full px-2.5 text-[12px] transition-all duration-150 min-[1360px]:px-3 ${
             tunnelMode === '3d'
               ? 'bg-white font-semibold text-[var(--text-primary)] shadow-[0_2px_8px_rgba(10,32,72,0.12)]'
               : 'font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
           }`}
         >
-          <span className="2xl:hidden">3D CAD</span>
-          <span className="hidden 2xl:inline">3D CAD Tunnel</span>
+          <span className="min-[1360px]:hidden">3D CAD</span>
+          <span className="hidden min-[1360px]:inline">3D CAD Tunnel</span>
         </button>
       </div>
 
@@ -200,10 +200,10 @@ export function TopBar({
                 : 'font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >
-            <span className="2xl:hidden">
+            <span className="min-[1400px]:hidden">
               c<sub>p</sub>
             </span>
-            <span className="hidden 2xl:inline">
+            <span className="hidden min-[1400px]:inline">
               Pressure c<sub>p</sub>
             </span>
           </button>
@@ -348,7 +348,7 @@ export function TopBar({
             }`}
           >
             <Icon name={copiedLink ? 'check' : 'link'} className="h-3.5 w-3.5 shrink-0" />
-            <span className="hidden min-w-[64px] text-center 2xl:inline">{copiedLink ? 'Copied' : 'Copy Link'}</span>
+            <span className="hidden min-w-[64px] text-center min-[1360px]:inline">{copiedLink ? 'Copied' : 'Copy Link'}</span>
           </button>
 
           <button
