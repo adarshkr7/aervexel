@@ -10,3 +10,5 @@ Thumbs.db
 # Source artwork lives in its own repo: aervexel-cfd/aervexel-media
 /media/
 .vercel
+/demo/
+

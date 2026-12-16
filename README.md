@@ -1,13 +1,13 @@
 # Aervexel
 
-**A browser-native 2D Lattice Boltzmann wind tunnel for paper-and-cardboard prototypes.**
+**A browser-native 2D & 3D Lattice Boltzmann wind tunnel for physical prototypes.**
 
 Aervexel turns a webcam, a desk clip, or a synthetic demo feed into a live smoke
 tunnel. Put a folded card or cardboard cutout in front of the camera, and the
-real silhouette is re-composited inside a WebGL2 D2Q9 flow field. Snap the
-silhouette, trim the holding stick with a brush, let the wake convect, pin
-**Baseline A**, then modify the physical object and compare **Prototype B** at
-matched scale.
+real silhouette is re-composited inside a WebGL2 D2Q9 flow field (with an
+optional WebGPU backend and 3D D3Q19 workbench). Snap the silhouette, trim the
+holding stick with a brush, let the wake convect, pin **Baseline A**, then
+modify the physical object and compare **Prototype B** at matched scale.
 
 This is a **2D extruded-section** instrument. The numbers are lowercase section
 indices (`c_d`, `c_l`), not 3D aircraft polars.
