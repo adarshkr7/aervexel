@@ -667,7 +667,7 @@ a {
 
 .showcase-shot {
   width: 100%;
-  aspect-ratio: 1.52;
+  aspect-ratio: 1.6;
   object-fit: cover;
   border-radius: 10px;
   border: 1px solid rgba(11, 18, 28, 0.08);
@@ -726,6 +726,15 @@ a {
   align-items: start;
 }
 
+.faq-left {
+  position: sticky;
+  top: 108px;
+}
+
+.faq-docs-link {
+  margin-top: 22px;
+}
+
 .faq-list {
   display: flex;
   flex-direction: column;
@@ -747,6 +756,18 @@ a {
   font-size: 16px;
   font-weight: 600;
   color: var(--ink);
+}
+
+.faq-q {
+  flex: 1;
+  min-width: 0;
+}
+
+.faq-trigger sub,
+.faq-panel sub {
+  font-size: 0.72em;
+  line-height: 0;
+  vertical-align: sub;
 }
 
 .faq-icon {
@@ -778,14 +799,34 @@ a {
 }
 
 .faq-panel {
-  padding-bottom: 20px;
+  border-top: 1px solid rgba(11, 18, 28, 0.06);
+  padding: 14px 0 22px;
 }
 
 .faq-panel p {
   margin: 0;
   font-size: 14px;
-  line-height: 1.65;
+  line-height: 1.68;
   color: var(--ink-body);
+}
+
+.faq-panel p + p {
+  margin-top: 10px;
+}
+
+.faq-panel strong {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.faq-panel code {
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgba(11, 18, 28, 0.055);
+  border: 1px solid rgba(11, 18, 28, 0.08);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ink);
 }
 
 /* Closing Band */
@@ -923,6 +964,10 @@ a {
   .product-grid,
   .faq-layout {
     grid-template-columns: 1fr;
+  }
+
+  .faq-left {
+    position: static;
   }
 
   .steps-strip {

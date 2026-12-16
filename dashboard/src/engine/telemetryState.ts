@@ -102,59 +102,72 @@ export function evaluateTelemetryState(params: {
     transientFloor,
   );
 
+  const trySettleShedding = (
+    pool: readonly SettledForceSample[],
+    minCrossings: number,
+    minPoolLen: number,
+    maxCdDrift: number,
+    maxRmsDrift: number,
+  ): boolean => {
+    if (spectral.strouhal === null || pool.length < minPoolLen) return false;
+    const poolMean = computeWindowMetrics(pool);
+    const band = Math.max(0.02, 0.25 * poolMean.clRms);
+    const crossings = findHysteresisCrossingIndices(
+      pool.map((p) => p.cl),
+      poolMean.cl,
+      band,
+    );
+    if (crossings.length < minCrossings) return false;
+    const endIdx = crossings[crossings.length - 1];
+    const startCrossingIdx = Math.max(0, crossings.length - 6);
+    const startIdx = crossings[startCrossingIdx];
+    observedPeriods = crossings.length - 1 - startCrossingIdx;
+    const cycleSlice = pool.slice(startIdx, endIdx + 1);
+    const mid = Math.floor(cycleSlice.length / 2);
+    const m1 = computeWindowMetrics(cycleSlice.slice(0, mid));
+    const m2 = computeWindowMetrics(cycleSlice.slice(mid));
+    const mAll = computeWindowMetrics(cycleSlice);
+    const cdDrift = Math.abs(m2.cd - m1.cd) / Math.max(Math.abs(mAll.cd), 0.2);
+    const rmsDrift = Math.abs(m2.clRms - m1.clRms) / Math.max(mAll.clRms, 0.04);
+    if (pastTimeGate && mAll.clRms >= 0.015 && cdDrift < maxCdDrift && rmsDrift < maxRmsDrift) {
+      settled = true;
+      evalSamples = cycleSlice;
+      regimeState = 'shedding';
+      return true;
+    }
+    return false;
+  };
+
   if (!hasContour) {
     regimeState = 'empty';
   } else if (stats.touchesBorder) {
     regimeState = 'open-contour';
   } else if (videoActive) {
-    const window = settledHistory.slice(-profile.settledWindowSamples);
-    if (pastTimeGate && window.length >= profile.settledMinSamples) {
-      const mid = Math.floor(window.length / 2);
-      const m1 = computeWindowMetrics(window.slice(0, mid));
-      const m2 = computeWindowMetrics(window.slice(mid));
-      const mAll = computeWindowMetrics(window);
-      const cdDrift = Math.abs(m2.cd - m1.cd) / Math.max(Math.abs(mAll.cd), 0.2);
-      const clDrift = Math.abs(m2.cl - m1.cl);
-      const rmsDrift = Math.abs(m2.clRms - m1.clRms) / Math.max(mAll.clRms, 0.04);
-      const isShedding = spectral.strouhal !== null && mAll.clRms >= 0.015;
-      if (isShedding ? cdDrift < 0.06 && rmsDrift < 0.18 : cdDrift < 0.035 && clDrift < 0.025) {
-        settled = true;
-        evalSamples = window;
-        regimeState = isShedding ? 'shedding' : 'steady';
+    const filtered = settledHistory.filter((s) => s.convectiveTime >= transientFloor);
+    const pool = filtered.length >= 16 ? filtered : settledHistory;
+    if (!trySettleShedding(pool, 3, 20, 0.08, 0.22)) {
+      const window = settledHistory.slice(-profile.settledWindowSamples);
+      if (pastTimeGate && window.length >= profile.settledMinSamples) {
+        const mid = Math.floor(window.length / 2);
+        const m1 = computeWindowMetrics(window.slice(0, mid));
+        const m2 = computeWindowMetrics(window.slice(mid));
+        const mAll = computeWindowMetrics(window);
+        const cdDrift = Math.abs(m2.cd - m1.cd) / Math.max(Math.abs(mAll.cd), 0.2);
+        const clDrift = Math.abs(m2.cl - m1.cl);
+        const rmsDrift = Math.abs(m2.clRms - m1.clRms) / Math.max(mAll.clRms, 0.04);
+        const isShedding = spectral.strouhal !== null && mAll.clRms >= 0.015;
+        if (isShedding ? cdDrift < 0.06 && rmsDrift < 0.18 : cdDrift < 0.035 && clDrift < 0.025) {
+          settled = true;
+          evalSamples = window;
+          regimeState = isShedding ? 'shedding' : 'steady';
+        }
       }
     }
   } else {
     const filtered = settledHistory.filter((s) => s.convectiveTime >= transientFloor);
     const pool = filtered.length >= 16 ? filtered : settledHistory;
     const minCrossings = Math.max(3, Math.min(profile.minSheddingPeriods + 1, 4));
-
-    if (spectral.strouhal !== null && pool.length >= 32) {
-      const poolMean = computeWindowMetrics(pool);
-      const band = Math.max(0.02, 0.25 * poolMean.clRms);
-      const crossings = findHysteresisCrossingIndices(
-        pool.map((p) => p.cl),
-        poolMean.cl,
-        band,
-      );
-      if (crossings.length >= minCrossings) {
-        const endIdx = crossings[crossings.length - 1];
-        const startCrossingIdx = Math.max(0, crossings.length - 6);
-        const startIdx = crossings[startCrossingIdx];
-        observedPeriods = crossings.length - 1 - startCrossingIdx;
-        const cycleSlice = pool.slice(startIdx, endIdx + 1);
-        const mid = Math.floor(cycleSlice.length / 2);
-        const m1 = computeWindowMetrics(cycleSlice.slice(0, mid));
-        const m2 = computeWindowMetrics(cycleSlice.slice(mid));
-        const mAll = computeWindowMetrics(cycleSlice);
-        const cdDrift = Math.abs(m2.cd - m1.cd) / Math.max(Math.abs(mAll.cd), 0.2);
-        const rmsDrift = Math.abs(m2.clRms - m1.clRms) / Math.max(mAll.clRms, 0.04);
-        if (pastTimeGate && mAll.clRms >= 0.015 && cdDrift < 0.06 && rmsDrift < 0.15) {
-          settled = true;
-          evalSamples = cycleSlice;
-          regimeState = 'shedding';
-        }
-      }
-    }
+    trySettleShedding(pool, minCrossings, 32, 0.06, 0.15);
 
     if (!settled && pool.length >= profile.settledMinSamples) {
       const steadyTail = pool.slice(-20);

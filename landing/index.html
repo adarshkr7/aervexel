@@ -267,22 +267,45 @@
           <div class="faq-left">
             <p class="section-tag">GOOD TO KNOW</p>
             <h2 class="section-heading left">A few quick answers.</h2>
+            <p class="intro-copy">
+              Clear specifics on solver physics, local privacy, supported inputs, and how to read
+              every number in the telemetry rail.
+            </p>
+            <a class="text-link faq-docs-link" href="/docs/index.html">
+              Explore full technical docs ↗
+            </a>
           </div>
           <div class="faq-list">
             <div class="glass-card faq-item">
               <button
                 type="button"
                 class="faq-trigger"
-                aria-expanded="false"
+                aria-expanded="true"
                 aria-controls="faq-panel-1"
                 data-faq-trigger
               >
-                Is camera footage uploaded?<span class="faq-icon" aria-hidden="true"></span>
+                <span class="faq-q">
+                  Does Aervexel support both 2D sections and 3D CAD wind tunnels?
+                </span>
+                <span class="faq-icon" aria-hidden="true"></span>
               </button>
-              <div class="faq-panel" id="faq-panel-1" hidden>
-                <p>No. Segmentation, masking, and simulation run locally in your browser tab.</p>
+              <div class="faq-panel" id="faq-panel-1">
+                <p>
+                  Yes. <strong>2D Section</strong> runs a GPU-accelerated D2Q9
+                  Multiple-Relaxation-Time (MRT) solver with wall-safe Smagorinsky LES
+                  (<code>C<sub>s</sub> = 0.12</code>, <code>τ₀ ≥ 0.515</code>), pressure-offset
+                  Ladd momentum exchange, and 15–20 Hz vision masking for webcam or paper cutouts.
+                </p>
+                <p>
+                  Switch to <strong>3D CAD Tunnel</strong> for a WebGPU D3Q19 recursive-regularized
+                  (RR-LBM) voxel tunnel up to <code>256 × 96 × 96</code> with halfway or curved
+                  interpolated bounce-back walls, Q-criterion vortex cores, volumetric smoke, and
+                  6-DOF force and moment telemetry (<code>c<sub>d</sub></code>,
+                  <code>c<sub>l</sub></code>, <code>c<sub>s</sub></code>, pitch, yaw, and roll).
+                </p>
               </div>
             </div>
+
             <div class="glass-card faq-item">
               <button
                 type="button"
@@ -291,12 +314,24 @@
                 aria-controls="faq-panel-2"
                 data-faq-trigger
               >
-                Is this 3D CFD?<span class="faq-icon" aria-hidden="true"></span>
+                <span class="faq-q">
+                  Is any camera footage, CAD file, or telemetry uploaded?
+                </span>
+                <span class="faq-icon" aria-hidden="true"></span>
               </button>
               <div class="faq-panel" id="faq-panel-2" hidden>
-                <p>No. It is a 2D extruded-section instrument for wake dynamics and relative comparisons.</p>
+                <p>
+                  Never. Background subtraction, 2D silhouette cleanup, <code>.svg</code> /
+                  <code>.dat</code> contour parsing, 3D mesh voxelization, and all WebGPU and
+                  WebGL2 fluid kernels execute 100% locally inside your browser tab.
+                </p>
+                <p>
+                  No webcam frames, CAD geometry files, or CSV and JSON telemetry exports ever leave
+                  your machine.
+                </p>
               </div>
             </div>
+
             <div class="glass-card faq-item">
               <button
                 type="button"
@@ -305,10 +340,110 @@
                 aria-controls="faq-panel-3"
                 data-faq-trigger
               >
-                Can I try it without a camera?<span class="faq-icon" aria-hidden="true"></span>
+                <span class="faq-q">
+                  Can I test prototypes without a webcam or physical rig?
+                </span>
+                <span class="faq-icon" aria-hidden="true"></span>
               </button>
               <div class="faq-panel" id="faq-panel-3" hidden>
-                <p>Yes. Open the desk demo or load an MP4 clip through the same vision pipeline.</p>
+                <p>
+                  Yes. In <strong>2D Section</strong>, launch the built-in synthetic Desk Feed, load
+                  any local video clip, sketch shapes directly on the lattice, import
+                  <code>.svg</code> or <code>.dat</code> airfoils, or open calibrated presets
+                  (Cylinder <code>Re 100</code>, <code>Re 30</code>, <code>Re 150</code>, NACA
+                  Stall, Blockage, and Bluff / Foil).
+                </p>
+                <p>
+                  In <strong>3D CAD Tunnel</strong>, test Sphere, Ahmed body (<code>25°</code> and
+                  <code>35°</code>), NACA 0012 wing, and Bluff Cube presets or upload custom
+                  <code>.stl</code>, <code>.obj</code>, <code>.glb</code>, <code>.gltf</code>, or
+                  <code>.step</code> CAD meshes with one-click 90° turn and mirror controls.
+                </p>
+              </div>
+            </div>
+
+            <div class="glass-card faq-item">
+              <button
+                type="button"
+                class="faq-trigger"
+                aria-expanded="false"
+                aria-controls="faq-panel-4"
+                data-faq-trigger
+              >
+                <span class="faq-q">
+                  How do c<sub>d</sub>, c<sub>l</sub>, Strouhal, and Settled compare to lab tests?
+                </span>
+                <span class="faq-icon" aria-hidden="true"></span>
+              </button>
+              <div class="faq-panel" id="faq-panel-4" hidden>
+                <p>
+                  <strong>2D Section</strong> reports extruded-section indices
+                  (<code>c<sub>d</sub></code>, <code>c<sub>l</sub></code>) built for wake dynamics
+                  and rapid relative A/B design deltas—not finite-span 3D aircraft polars—while
+                  <strong>3D CAD Tunnel</strong> captures spanwise tip vortices and full 3D
+                  aerodynamic moments.
+                </p>
+                <p>
+                  Forces stay marked <strong>Developing</strong> until the flow clears its
+                  convective gate (<code>t*</code>), cycle-aligned hysteresis checks, and
+                  Hann-windowed FFT Strouhal prominence (<code>St</code>), with automatic confinement
+                  bias warnings when frontal blockage rises too high.
+                </p>
+              </div>
+            </div>
+
+            <div class="glass-card faq-item">
+              <button
+                type="button"
+                class="faq-trigger"
+                aria-expanded="false"
+                aria-controls="faq-panel-5"
+                data-faq-trigger
+              >
+                <span class="faq-q">
+                  How does the A/B Baseline workflow avoid skewed comparisons?
+                </span>
+                <span class="faq-icon" aria-hidden="true"></span>
+              </button>
+              <div class="faq-panel" id="faq-panel-5" hidden>
+                <p>
+                  Baseline pinning (<code>B</code> shortcut) stays locked until forces reach a
+                  settled window and the silhouette clears every tunnel wall with zero open-contour
+                  border contacts.
+                </p>
+                <p>
+                  Comparing a revised shape or angle of attack verifies matched frontal blockage
+                  (<code>|ΔBlockage| ≤ 3 pts</code> in 2D) and computes signed deltas across
+                  settled windows for <code>Δc<sub>d</sub></code>, <code>Δc<sub>l</sub></code>,
+                  and <code>Δ(L/D)</code>—exportable as raw CSV traces or JSON and PNG reports.
+                </p>
+              </div>
+            </div>
+
+            <div class="glass-card faq-item">
+              <button
+                type="button"
+                class="faq-trigger"
+                aria-expanded="false"
+                aria-controls="faq-panel-6"
+                data-faq-trigger
+              >
+                <span class="faq-q">
+                  What browser and GPU setup do I need for real-time speeds?
+                </span>
+                <span class="faq-icon" aria-hidden="true"></span>
+              </button>
+              <div class="faq-panel" id="faq-panel-6" hidden>
+                <p>
+                  Modern desktop Chrome, Edge, Firefox, or Safari with hardware acceleration enabled
+                  runs immediately with zero downloads or plug-ins.
+                </p>
+                <p>
+                  WebGPU automatically accelerates the 3D D3Q19 tunnel and high-throughput 2D
+                  compute kernels on supported GPUs, while a verified WebGL2
+                  <code>RGBA32F</code> MRT solver handles live camera/video feeds and fallback
+                  environments with adaptive substeps.
+                </p>
               </div>
             </div>
           </div>
