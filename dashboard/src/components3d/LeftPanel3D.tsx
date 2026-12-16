@@ -5,6 +5,7 @@ import {
   GRID_PRESETS_3D,
   PHYSICS_3D,
   type CadMeshData,
+  type CadOrientationOp,
   type CadPreset3DId,
   type CadTransform3D,
   type Engine3DSnapshot,
@@ -31,6 +32,9 @@ export function LeftPanel3D({
   onSelectPreset,
   cadInputRef,
   onUploadCad,
+  onReorientCad,
+  onResetOrientation,
+  canResetOrientation,
   transform,
   onTransformChange,
   groundMode,
@@ -67,6 +71,9 @@ export function LeftPanel3D({
   readonly onSelectPreset: (id: CadPreset3DId) => void;
   readonly cadInputRef: RefObject<HTMLInputElement>;
   readonly onUploadCad: (event: ChangeEvent<HTMLInputElement>) => void;
+  readonly onReorientCad: (op: CadOrientationOp) => void;
+  readonly onResetOrientation: () => void;
+  readonly canResetOrientation: boolean;
   readonly transform: CadTransform3D;
   readonly onTransformChange: (next: CadTransform3D) => void;
   readonly groundMode: GroundMode3D;
@@ -163,6 +170,82 @@ export function LeftPanel3D({
               className="hidden"
               onChange={onUploadCad}
             />
+          </div>
+
+          <div className="space-y-1.5 pt-1">
+            <div className="flex items-center justify-between">
+              <span className="field-label">Model Orientation</span>
+              {canResetOrientation ? (
+                <button
+                  type="button"
+                  onClick={onResetOrientation}
+                  title="Restore initial CAD orientation"
+                  className="font-mono text-[9.5px] font-medium text-[var(--accent-cobalt-hi)] hover:underline"
+                >
+                  Reset
+                </button>
+              ) : (
+                <span className="font-mono text-[9px] text-[var(--text-muted)]">
+                  90° Turn / Mirror
+                </span>
+              )}
+            </div>
+            <div className="grid grid-cols-2 gap-1">
+              <button
+                type="button"
+                onClick={() => onReorientCad('turn-left')}
+                title="Turn model left 90° around vertical axis"
+                className="flex items-center justify-center gap-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] px-2 py-1 text-[10px] font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+              >
+                <Icon name="rotate-left" className="h-3 w-3 text-[var(--accent-cobalt)]" />
+                Turn Left
+              </button>
+              <button
+                type="button"
+                onClick={() => onReorientCad('turn-right')}
+                title="Turn model right 90° around vertical axis"
+                className="flex items-center justify-center gap-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] px-2 py-1 text-[10px] font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+              >
+                <Icon name="rotate-right" className="h-3 w-3 text-[var(--accent-cobalt)]" />
+                Turn Right
+              </button>
+              <button
+                type="button"
+                onClick={() => onReorientCad('turn-up')}
+                title="Pitch model up 90°"
+                className="flex items-center justify-center gap-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] px-2 py-1 text-[10px] font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+              >
+                <Icon name="arrow-up" className="h-3 w-3 text-[var(--accent-cobalt)]" />
+                Turn Up
+              </button>
+              <button
+                type="button"
+                onClick={() => onReorientCad('turn-down')}
+                title="Pitch model down 90°"
+                className="flex items-center justify-center gap-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] px-2 py-1 text-[10px] font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+              >
+                <Icon name="arrow-down" className="h-3 w-3 text-[var(--accent-cobalt)]" />
+                Turn Down
+              </button>
+              <button
+                type="button"
+                onClick={() => onReorientCad('flip-vertical')}
+                title="Flip model vertically (mirror top ↔ bottom)"
+                className="flex items-center justify-center gap-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] px-2 py-1 text-[10px] font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+              >
+                <Icon name="flip-vertical" className="h-3 w-3 text-[var(--accent-cobalt)]" />
+                Flip Vertical
+              </button>
+              <button
+                type="button"
+                onClick={() => onReorientCad('flip-horizontal')}
+                title="Flip model horizontally (mirror nose ↔ tail)"
+                className="flex items-center justify-center gap-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] px-2 py-1 text-[10px] font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+              >
+                <Icon name="flip-horizontal" className="h-3 w-3 text-[var(--accent-cobalt)]" />
+                Flip Horizontal
+              </button>
+            </div>
           </div>
         </div>
 

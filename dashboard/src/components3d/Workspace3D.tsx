@@ -11,6 +11,7 @@ import {
   PHYSICS_3D,
   type Baseline3D,
   type CadMeshData,
+  type CadOrientationOp,
   type CadPreset3DId,
   type CadTransform3D,
   type Engine3DSnapshot,
@@ -23,6 +24,7 @@ import {
   type WallMode3D,
 } from '../types/simulation3d';
 import type { LesMode } from '../types/simulation';
+import { reorientCadMesh } from '../engine3d/cadMetrics';
 import { createBuiltInCadMesh } from '../engine3d/cadPresets';
 import { loadCadFile } from '../engine3d/cadLoader';
 import { WebGpuD3Q19Backend } from '../engine3d/WebGpuD3Q19Backend';
@@ -225,6 +227,8 @@ export function Workspace3D({
 
   const [gridId, setGridId] = useState<GridPreset3DId>(initRef.current.gridId);
   const [mesh, setMesh] = useState<CadMeshData>(() => createBuiltInCadMesh(initRef.current.preset));
+  const [baseMesh, setBaseMesh] = useState<CadMeshData | null>(null);
+  const [orientationSteps, setOrientationSteps] = useState(0);
   const [transform, setTransform] = useState<CadTransform3D>(initRef.current.transform);
   const [groundMode, setGroundMode] = useState<GroundMode3D>(initRef.current.groundMode);
   const [refAreaMode, setRefAreaMode] = useState<RefAreaMode3D>(initRef.current.refAreaMode);
@@ -401,6 +405,8 @@ export function Workspace3D({
     setSweepProgressLabel(null);
     setBaseline(null);
     setMesh(built);
+    setBaseMesh(built);
+    setOrientationSteps(0);
     setTransform(defs.transform);
     setGroundMode(defs.groundMode);
     setRefAreaMode(defs.refAreaMode);
@@ -445,6 +451,8 @@ export function Workspace3D({
         setSweepProgressLabel(null);
         setBaseline(null);
         setMesh(imported);
+        setBaseMesh(imported);
+        setOrientationSteps(0);
         setTransform(nextTransform);
         engineRef.current?.setCad(imported, nextTransform);
       } catch (err) {
@@ -455,6 +463,30 @@ export function Workspace3D({
     },
     [groundMode],
   );
+
+  const handleReorientCad = useCallback(
+    (op: CadOrientationOp) => {
+      const nextMesh = reorientCadMesh(mesh, op);
+      sweepPlanRef.current = null;
+      setSweepKind(null);
+      setSweepProgressLabel(null);
+      setBaseMesh((prev) => prev ?? mesh);
+      setMesh(nextMesh);
+      setOrientationSteps((count) => count + 1);
+      engineRef.current?.setCad(nextMesh, transform);
+    },
+    [mesh, transform],
+  );
+
+  const handleResetOrientation = useCallback(() => {
+    if (!baseMesh) return;
+    sweepPlanRef.current = null;
+    setSweepKind(null);
+    setSweepProgressLabel(null);
+    setMesh(baseMesh);
+    setOrientationSteps(0);
+    engineRef.current?.setCad(baseMesh, transform);
+  }, [baseMesh, transform]);
 
   const handleUploadInput = useCallback(
     (e: ChangeEvent<HTMLInputElement>) => {
@@ -767,6 +799,9 @@ export function Workspace3D({
         onSelectPreset={handleSelectPreset}
         cadInputRef={cadInputRef}
         onUploadCad={handleUploadInput}
+        onReorientCad={handleReorientCad}
+        onResetOrientation={handleResetOrientation}
+        canResetOrientation={orientationSteps > 0}
         transform={transform}
         onTransformChange={handleTransformChange}
         groundMode={groundMode}

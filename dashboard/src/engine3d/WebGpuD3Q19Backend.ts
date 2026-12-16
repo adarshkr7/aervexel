@@ -832,7 +832,9 @@ export class WebGpuD3Q19Backend implements ISolver3DBackend {
     this.mesh = mesh;
     this.transform = transform;
     this.cadDirty = true;
+    this.resetGeneration += 1;
     this.visFields = { ...this.visFields, vertexCp: null };
+    this.onVisUpdate?.(this.visFields);
   }
 
   setTransform(transform: CadTransform3D): void {

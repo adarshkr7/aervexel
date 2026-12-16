@@ -27,6 +27,14 @@ export type CadPreset3DId =
   | 'naca0012-wing'
   | 'bluff-cube';
 
+export type CadOrientationOp =
+  | 'turn-left'
+  | 'turn-right'
+  | 'turn-up'
+  | 'turn-down'
+  | 'flip-vertical'
+  | 'flip-horizontal';
+
 export type GroundMode3D = 'free-air' | 'moving-ground';
 export type RefAreaMode3D = 'frontal' | 'planform';
 export type WallMode3D = 'halfway-bb' | 'curved-ibb';

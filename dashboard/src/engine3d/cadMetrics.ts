@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type {
   CadMeshData,
+  CadOrientationOp,
   CadTransform3D,
   GridSize3D,
   GroundMode3D,
@@ -224,5 +225,121 @@ export function transformCadToTunnel(
     planformAreaPx: Math.max(planformAreaPx, 1),
     charLengthPx: unrotatedChord,
     blockagePct,
+  };
+}
+
+/**
+ * Reorients a normalized unit CAD mesh in-place (90° turn or axis mirror) while
+ * maintaining outward triangle winding and unit bounding bounds.
+ */
+export function reorientCadMesh(mesh: CadMeshData, op: CadOrientationOp): CadMeshData {
+  const vCount = mesh.vertexCount;
+  const triCount = mesh.triangleCount;
+  const positions = new Float32Array(vCount * 3);
+  const normals = new Float32Array(vCount * 3);
+  const indices = mesh.indices.slice();
+
+  const transformVec = (x: number, y: number, z: number): [number, number, number] => {
+    switch (op) {
+      case 'turn-left':
+        // +90 deg around +Y
+        return [z, y, -x];
+      case 'turn-right':
+        // -90 deg around +Y
+        return [-z, y, x];
+      case 'turn-up':
+        // +90 deg nose-up around -Z (moves -X nose toward +Y)
+        return [y, -x, z];
+      case 'turn-down':
+        // -90 deg nose-down around -Z (moves -X nose toward -Y)
+        return [-y, x, z];
+      case 'flip-vertical':
+        return [x, -y, z];
+      case 'flip-horizontal':
+        return [-x, y, z];
+    }
+  };
+
+  let minX = Infinity;
+  let minY = Infinity;
+  let minZ = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  let maxZ = -Infinity;
+
+  for (let i = 0; i < vCount; i += 1) {
+    const [tx, ty, tz] = transformVec(
+      mesh.positions[i * 3 + 0],
+      mesh.positions[i * 3 + 1],
+      mesh.positions[i * 3 + 2],
+    );
+    positions[i * 3 + 0] = tx;
+    positions[i * 3 + 1] = ty;
+    positions[i * 3 + 2] = tz;
+
+    if (tx < minX) minX = tx;
+    if (ty < minY) minY = ty;
+    if (tz < minZ) minZ = tz;
+    if (tx > maxX) maxX = tx;
+    if (ty > maxY) maxY = ty;
+    if (tz > maxZ) maxZ = tz;
+
+    const [tnx, tny, tnz] = transformVec(
+      mesh.normals[i * 3 + 0],
+      mesh.normals[i * 3 + 1],
+      mesh.normals[i * 3 + 2],
+    );
+    const nLen = Math.hypot(tnx, tny, tnz);
+    if (nLen > 1e-8 && Number.isFinite(nLen)) {
+      normals[i * 3 + 0] = tnx / nLen;
+      normals[i * 3 + 1] = tny / nLen;
+      normals[i * 3 + 2] = tnz / nLen;
+    } else {
+      normals[i * 3 + 1] = 1;
+    }
+  }
+
+  // Reflections reverse handedness (det = -1); swap v1 <-> v2 per triangle so winding remains outward.
+  if (op === 'flip-vertical' || op === 'flip-horizontal') {
+    let isSequential = indices.length === vCount;
+    if (isSequential) {
+      for (let i = 0; i < vCount; i += 1) {
+        if (indices[i] !== i) {
+          isSequential = false;
+          break;
+        }
+      }
+    }
+    if (isSequential) {
+      for (let t = 0; t < triCount; t += 1) {
+        const a = (t * 3 + 1) * 3;
+        const b = (t * 3 + 2) * 3;
+        for (let k = 0; k < 3; k += 1) {
+          const tmpPos = positions[a + k];
+          positions[a + k] = positions[b + k];
+          positions[b + k] = tmpPos;
+          const tmpNrm = normals[a + k];
+          normals[a + k] = normals[b + k];
+          normals[b + k] = tmpNrm;
+        }
+      }
+    } else {
+      for (let t = 0; t < triCount; t += 1) {
+        const i1 = t * 3 + 1;
+        const i2 = t * 3 + 2;
+        const tmp = indices[i1];
+        indices[i1] = indices[i2];
+        indices[i2] = tmp;
+      }
+    }
+  }
+
+  return {
+    ...mesh,
+    positions,
+    normals,
+    indices,
+    boundsMin: vCount > 0 ? [minX, minY, minZ] : [0, 0, 0],
+    boundsMax: vCount > 0 ? [maxX, maxY, maxZ] : [0, 0, 0],
   };
 }

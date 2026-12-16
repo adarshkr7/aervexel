@@ -26,7 +26,13 @@ export type IconName =
   | 'compress'
   | 'link'
   | 'download'
-  | 'zap';
+  | 'zap'
+  | 'rotate-left'
+  | 'rotate-right'
+  | 'arrow-up'
+  | 'arrow-down'
+  | 'flip-vertical'
+  | 'flip-horizontal';
 
 export function Icon({
   name,
@@ -164,6 +170,36 @@ export function Icon({
         </>
       ) : null}
       {name === 'zap' ? <path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z" /> : null}
+      {name === 'rotate-left' ? (
+        <>
+          <path d="M4 11a8 8 0 1 0 2.3-5.7" />
+          <path d="M4 4v7h7" />
+        </>
+      ) : null}
+      {name === 'rotate-right' ? (
+        <>
+          <path d="M20 11a8 8 0 1 1-2.3-5.7" />
+          <path d="M20 4v7h-7" />
+        </>
+      ) : null}
+      {name === 'arrow-up' ? (
+        <path d="M12 19V5M6 11l6-6 6 6" />
+      ) : null}
+      {name === 'arrow-down' ? (
+        <path d="M12 5v14M6 13l6 6 6-6" />
+      ) : null}
+      {name === 'flip-vertical' ? (
+        <>
+          <path d="M4 12h16" />
+          <path d="M12 3v5M9 6l3-3 3 3M12 21v-5M9 18l3 3 3-3" />
+        </>
+      ) : null}
+      {name === 'flip-horizontal' ? (
+        <>
+          <path d="M12 4v16" />
+          <path d="M3 12h5M6 9l-3 3 3 3M21 12h-5M18 9l3 3-3 3" />
+        </>
+      ) : null}
     </svg>
   );
 }
