@@ -110,7 +110,7 @@ export function CustomSelect<T extends string>({
         <div
           role="listbox"
           aria-label={ariaLabel}
-          className="panel-scroll absolute left-0 right-0 top-[calc(100%+6px)] z-50 max-h-64 overflow-y-auto rounded-2xl border border-white/85 bg-white/90 p-1.5 shadow-[0_22px_54px_rgba(10,32,72,0.22),inset_0_1px_0_rgba(255,255,255,1)] backdrop-blur-2xl"
+          className="panel-scroll absolute left-0 right-0 top-[calc(100%+6px)] z-50 max-h-64 overflow-y-auto rounded-2xl border border-white/95 bg-white/95 p-1.5 shadow-[0_22px_54px_rgba(10,32,72,0.22),inset_0_1px_0_rgba(255,255,255,1)] backdrop-blur-2xl"
         >
           {options.map((option, idx) => {
             const isSelected = option.value === value;

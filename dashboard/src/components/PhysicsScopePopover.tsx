@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { PHYSICS } from '../types/simulation';
 import { PHYSICS_3D, type TunnelMode } from '../types/simulation3d';
 import { Icon } from './Icons';
@@ -34,18 +35,18 @@ export function PhysicsScopePopover({
     };
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!open || typeof document === 'undefined') return null;
 
   const is3D = tunnelMode === '3d';
 
-  return (
+  return createPortal(
     <div
       ref={panelRef}
       role="dialog"
       aria-label="Physics scope and keyboard shortcuts"
-      className="liquid-glass pointer-events-auto absolute right-4 top-[4.5rem] z-40 w-[min(calc(100vw-2rem),22.5rem)] rounded-2xl p-4 text-[12px] leading-5 text-[var(--text-secondary)]"
+      className="pointer-events-auto fixed right-3 top-[4.75rem] z-[60] w-[min(calc(100vw-1.5rem),22.5rem)] rounded-2xl border border-white/95 bg-[linear-gradient(155deg,rgba(255,255,255,0.96)_0%,rgba(238,247,255,0.93)_100%)] p-4 text-[12px] leading-5 text-[var(--text-secondary)] shadow-[0_24px_64px_rgba(10,32,72,0.24),0_2px_10px_rgba(10,32,72,0.08),inset_0_1.5px_0_rgba(255,255,255,1)] backdrop-blur-2xl"
     >
-      <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-2.5">
+      <div className="flex items-center justify-between gap-2 border-b border-[var(--border-default)] pb-2.5">
         <div className="flex items-center gap-2 font-display text-[12px] font-semibold text-[var(--text-primary)]">
           <Icon name="info" className="h-3.5 w-3.5 text-[var(--accent-cobalt-hi)]" />
           <span>{is3D ? '3D CAD Physics Scope' : '2D Physics Scope'}</span>
@@ -92,7 +93,7 @@ export function PhysicsScopePopover({
             </p>
           </div>
 
-          <div className="mt-3 border-t border-[var(--border-subtle)] pt-2.5">
+          <div className="mt-3 border-t border-[var(--border-default)] pt-2.5">
             <p className="mb-1.5 text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
               Shortcuts &amp; Orbit
             </p>
@@ -151,7 +152,7 @@ export function PhysicsScopePopover({
             </p>
           </div>
 
-          <div className="mt-3 border-t border-[var(--border-subtle)] pt-2.5">
+          <div className="mt-3 border-t border-[var(--border-default)] pt-2.5">
             <p className="mb-1.5 text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
               Shortcuts
             </p>
@@ -181,6 +182,7 @@ export function PhysicsScopePopover({
           </div>
         </>
       )}
-    </div>
+    </div>,
+    document.body,
   );
 }
