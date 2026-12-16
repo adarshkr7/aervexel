@@ -1,6 +1,11 @@
-# Aervexel
-
-**A browser-native 2D & 3D Lattice Boltzmann wind tunnel for physical prototypes.**
+<div align="center">
+  <img src="public/logo.png" alt="Aervexel logo" width="84" />
+  <h1>Aervexel</h1>
+  <p><strong>A browser-native 2D &amp; 3D Lattice Boltzmann wind tunnel for physical prototypes.</strong></p>
+  <p>
+    <img src="public/aervexel-sim.gif" alt="Aervexel 2D desk capture and 3D WebGPU wind tunnel simulation" width="800" />
+  </p>
+</div>
 
 Aervexel turns a webcam, a desk clip, or a synthetic demo feed into a live smoke
 tunnel. Put a folded card or cardboard cutout in front of the camera, and the
